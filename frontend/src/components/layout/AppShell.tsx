@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from "react";
 
 type Props = {
   map: ReactNode;
@@ -19,7 +19,7 @@ export default function AppShell({ map, panel }: Props) {
     <div className="relative h-dvh w-full overflow-hidden md:flex">
       <aside
         className={`absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-2xl bg-white shadow-2xl transition-[max-height] duration-300 md:static md:h-full md:max-h-none md:w-96 md:shrink-0 md:rounded-none md:border-r md:border-gray-200 md:shadow-none ${
-          open ? 'max-h-[60dvh]' : 'max-h-12'
+          open ? "max-h-[60dvh]" : "max-h-12"
         }`}
       >
         <button
@@ -27,7 +27,7 @@ export default function AppShell({ map, panel }: Props) {
           className="flex h-12 shrink-0 items-center justify-center md:hidden"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          aria-label={open ? '收合面板' : '展開面板'}
+          aria-label={open ? "收合面板" : "展開面板"}
         >
           <span className="h-1.5 w-12 rounded-full bg-gray-300" />
         </button>

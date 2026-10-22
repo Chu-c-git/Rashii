@@ -13,7 +13,9 @@ async def health() -> dict[str, str]:
 
 class EstimateRequest(BaseModel):
     address: str | None = None
-    photos: list[str] = Field(default_factory=list, description="base64 圖片（練習 3 改成 multipart 上傳）")
+    photos: list[str] = Field(
+        default_factory=list, description="base64 圖片（練習 3 改成 multipart 上傳）"
+    )
 
 
 @router.post("/estimate")
@@ -26,6 +28,4 @@ async def estimate(req: EstimateRequest):
       - 每個 chunk 轉成 JSON 後 yield {"event": mode, "data": ...}
       - 注意 Pydantic 物件要先 .model_dump(mode="json") 再序列化
     """
-    return await graph.ainvoke(
-        {"photos": req.photos, "address": req.address, "revision_count": 0}
-    )
+    return await graph.ainvoke({"photos": req.photos, "address": req.address, "revision_count": 0})

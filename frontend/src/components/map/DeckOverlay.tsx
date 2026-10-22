@@ -1,5 +1,5 @@
-import { MapboxOverlay, type MapboxOverlayProps } from '@deck.gl/mapbox';
-import { useControl } from 'react-map-gl/maplibre';
+import { MapboxOverlay, type MapboxOverlayProps } from "@deck.gl/mapbox";
+import { useControl } from "react-map-gl/maplibre";
 
 /**
  * 把 deck.gl 圖層疊在 MapLibre 上（放在 <Map> 裡面使用）。

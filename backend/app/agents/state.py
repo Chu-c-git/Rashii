@@ -26,8 +26,12 @@ class FieldEvidence(BaseModel):
 class PropertyFeatures(BaseModel):
     """空間鑑識 Agent 的輸出。已放幾個範例欄位，請依估價需要擴充。"""
 
-    building_type: FieldEvidence = Field(default_factory=FieldEvidence, description="公寓/電梯大樓/透天")
-    renovation_level: FieldEvidence = Field(default_factory=FieldEvidence, description="屋況/裝潢等級")
+    building_type: FieldEvidence = Field(
+        default_factory=FieldEvidence, description="公寓/電梯大樓/透天"
+    )
+    renovation_level: FieldEvidence = Field(
+        default_factory=FieldEvidence, description="屋況/裝潢等級"
+    )
     # TODO(練習 1)：坪數、房型、樓層、屋齡推估、採光、是否有電梯、推測位置 ...
 
 

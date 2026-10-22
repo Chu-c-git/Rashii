@@ -1,6 +1,6 @@
-import 'maplibre-gl/dist/maplibre-gl.css';
-import Map, { NavigationControl } from 'react-map-gl/maplibre';
-import { BASEMAP_STYLE, INITIAL_VIEW } from './mapConfig';
+import "maplibre-gl/dist/maplibre-gl.css";
+import Map, { NavigationControl } from "react-map-gl/maplibre";
+import { BASEMAP_STYLE, INITIAL_VIEW } from "./mapConfig";
 
 /**
  * TODO(練習 7)：做成 3D 底圖
@@ -22,7 +22,7 @@ export default function RentMap() {
     <Map
       initialViewState={INITIAL_VIEW}
       mapStyle={BASEMAP_STYLE}
-      style={{ width: '100%', height: '100%' }}
+      style={{ width: "100%", height: "100%" }}
     >
       <NavigationControl position="top-right" visualizePitch />
     </Map>

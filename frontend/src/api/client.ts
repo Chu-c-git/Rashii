@@ -1,7 +1,7 @@
 // 之後可用 `npm run gen:api` 從後端 OpenAPI 自動產生型別（src/api/schema.d.ts），取代手寫型別
 
 export async function getHealth(): Promise<{ status: string }> {
-  const res = await fetch('/api/health');
+  const res = await fetch("/api/health");
   if (!res.ok) throw new Error(`health check failed: ${res.status}`);
   return res.json();
 }
@@ -28,5 +28,5 @@ export async function streamEstimate(
 ): Promise<void> {
   void body;
   void onEvent;
-  throw new Error('TODO(練習 5)');
+  throw new Error("TODO(練習 5)");
 }

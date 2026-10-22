@@ -23,8 +23,8 @@ def check_eligibility(
     profile: TenantProfile, district: str, landlord_allows_registration: bool | None
 ) -> SubsidyResult:
     """TODO(練習 6)：
-      - 規則每年會變，把級距與金額放在常數或設定檔，並註明資料年度與來源
-      - 任一必要資訊缺漏 → eligible=None 並列出 missing_info（報告：資訊不足時詢問使用者）
-      - 房東不同意申報 → 不符合，並在 reasons 說明
+    - 規則每年會變，把級距與金額放在常數或設定檔，並註明資料年度與來源
+    - 任一必要資訊缺漏 → eligible=None 並列出 missing_info（報告：資訊不足時詢問使用者）
+    - 房東不同意申報 → 不符合，並在 reasons 說明
     """
     raise NotImplementedError("TODO(練習 6)")
