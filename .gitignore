@@ -26,3 +26,7 @@ data/processed/*
 .DS_Store
 Thumbs.db
 .idea/
+
+# AI agent 個人設定（團隊共用的是 AGENTS.md / .agents/ / .gemini/settings.json）
+CLAUDE.local.md
+.claude/settings.local.json
