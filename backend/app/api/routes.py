@@ -24,7 +24,8 @@ async def estimate(req: EstimateRequest):
 
     TODO(練習 5)：改成 SSE 串流，讓前端即時看到每個 Agent 的進度。
       - 用 sse_starlette.sse.EventSourceResponse 包一個 async generator
-      - generator 內 `async for mode, chunk in graph.astream(..., stream_mode=["updates", "custom"])`
+      - generator 內：
+        `async for mode, chunk in graph.astream(..., stream_mode=["updates", "custom"])`
       - 每個 chunk 轉成 JSON 後 yield {"event": mode, "data": ...}
       - 注意 Pydantic 物件要先 .model_dump(mode="json") 再序列化
     """
