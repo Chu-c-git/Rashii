@@ -1,0 +1,29 @@
+# 開發用：docker compose up --build
+# 前端 http://localhost:4000 ，後端 http://localhost:6001/docs
+services:
+  backend:
+    container_name: rashii-backend
+    build: ./backend
+    env_file: .env
+    volumes:
+      # 掛載原始碼以支援熱重載；venv 放在映像內的 /opt/venv，不會被覆蓋
+      - ./backend:/app
+      - ./data:/data
+    command: uvicorn app.main:app --host 0.0.0.0 --port 6001 --reload
+    ports:
+      - "6001:6001"
+
+  frontend:
+    container_name: rashii-frontend
+    build: ./frontend
+    environment:
+      VITE_API_TARGET: http://backend:6001
+      VITE_USE_POLLING: ${VITE_USE_POLLING:-false}
+    volumes:
+      - ./frontend:/app
+      # 匿名 volume：保留映像內安裝好的 node_modules，不被本機（可能是 Windows/Mac 版）覆蓋
+      - /app/node_modules
+    ports:
+      - "4000:4000"
+    depends_on:
+      - backend

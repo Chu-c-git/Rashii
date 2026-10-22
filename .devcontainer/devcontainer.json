@@ -1,0 +1,21 @@
+{
+  // 選用：VS Code「Reopen in Container」後，Python/Node/uv 都在容器內，Windows 與 Mac 體驗一致。
+  // 在 Dev Container 內直接執行 backend 與 frontend（不需要再跑 docker compose），見 README。
+  "name": "Rashii",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "forwardPorts": [4000, 6001],
+  "postCreateCommand": "pip install --user uv && cd backend && uv sync && cd ../frontend && npm install",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "bradlc.vscode-tailwindcss",
+        "esbenp.prettier-vscode"
+      ]
+    }
+  }
+}

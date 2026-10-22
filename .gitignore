@@ -1,0 +1,28 @@
+# 環境變數（含 API key，絕對不能進 git）
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.langgraph_api/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 資料：原始與處理後資料不進 git，只保留 ETL 腳本
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/

@@ -1,0 +1,67 @@
+"""Agent 之間共用的 State 契約。
+
+這是全組的「介面約定」：每個 Agent 只讀寫自己負責的欄位。
+改動欄位前請先在群組討論，PR 模板中也要勾選。
+
+TODO(練習 1)：和組員一起把下面標 TODO 的模型補完。
+  - 依報告表 4~8 列出每個 Agent 的輸入與輸出
+  - 數值欄位要標單位（元/月、坪、分鐘），避免組員之間誤解
+  - 想一想：哪些欄位會被 Critic 退回時覆寫？哪些要累積（例如 critic_notes）？
+    累積型欄位可用 Annotated[list[str], operator.add] 作為 reducer
+"""
+
+from typing import Literal, TypedDict
+
+from pydantic import BaseModel, Field
+
+
+class FieldEvidence(BaseModel):
+    """單一特徵欄位：值 + 信心分數 + 來源照片（報告表 4 的要求）。"""
+
+    value: str | float | int | bool | None = None
+    confidence: float = Field(0.0, ge=0.0, le=1.0)
+    source_photos: list[int] = Field(default_factory=list, description="對應 photos 的索引")
+
+
+class PropertyFeatures(BaseModel):
+    """空間鑑識 Agent 的輸出。已放幾個範例欄位，請依估價需要擴充。"""
+
+    building_type: FieldEvidence = Field(default_factory=FieldEvidence, description="公寓/電梯大樓/透天")
+    renovation_level: FieldEvidence = Field(default_factory=FieldEvidence, description="屋況/裝潢等級")
+    # TODO(練習 1)：坪數、房型、樓層、屋齡推估、採光、是否有電梯、推測位置 ...
+
+
+class Comparable(BaseModel):
+    """市場分析 Agent 找到的單筆比較案例。"""
+
+    # TODO(練習 1)：來源（實價登錄/591）、租金、坪數、距離、成交/刊登日期、與本物件的差異調整 ...
+    pass
+
+
+class RentEstimate(BaseModel):
+    """市場分析 Agent 的估價結果。"""
+
+    # TODO(練習 1)：區間下限/上限、點估計、信心、推理依據（引用哪些特徵與案例）...
+    pass
+
+
+CriticVerdict = Literal["approve", "redo_features", "redo_market"]
+
+
+class RentState(TypedDict, total=False):
+    """估價主圖的 State。行程管家與財務精算之後可以另開一張圖與自己的 State。"""
+
+    # --- 使用者輸入 ---
+    photos: list[str]
+    address: str | None
+
+    # --- 空間鑑識 Agent ---
+    features: PropertyFeatures | None
+
+    # --- 市場分析 Agent ---
+    # TODO(練習 1)：comparables、estimate、query_log（放寬了哪些條件與理由）
+
+    # --- 決策審查 Agent（Critic）---
+    critic_verdict: CriticVerdict | None
+    critic_notes: list[str]
+    revision_count: int

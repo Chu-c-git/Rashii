@@ -1,2 +1,8 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# 統一使用 LF：組員有 Windows 也有 Mac，容器內是 Linux，CRLF 會讓 shell script 與 Dockerfile 出錯
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.parquet binary

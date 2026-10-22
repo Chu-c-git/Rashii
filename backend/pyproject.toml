@@ -1,0 +1,39 @@
+[project]
+name = "rashii-backend"
+version = "0.1.0"
+description = "Rashii: 租金推理與動態排程 Agent 系統 — backend"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "pydantic-settings>=2.7",
+    "python-multipart>=0.0.20",
+    "sse-starlette>=2.2",
+    "httpx>=0.28",
+    "langgraph>=0.6",
+    "langchain-google-genai>=2.1",
+    "langsmith>=0.3",
+    "ortools>=9.12",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.11",
+    "langgraph-cli[inmem]>=0.3",
+]
+
+[tool.uv]
+# 這是應用程式不是套件，不需要安裝成 package
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
