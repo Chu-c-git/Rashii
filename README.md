@@ -6,6 +6,8 @@
 - 後端：FastAPI + LangGraph，LLM 使用 Google Gemini，追蹤與評估使用 LangSmith
 - 資料庫：Supabase（尚未接入，POC 階段讀取 `data/processed/` 的檔案）
 
+**前端 Prototype**：<https://rashii-rental-platfo-i9l7.bolt.host/>（暫時版本，之後會調整；已複製到 `frontend/src/prototype/`）
+
 架構說明與技術選擇理由見 [docs/architecture.md](docs/architecture.md)，開發練習清單見 [docs/exercises.md](docs/exercises.md)。
 
 ---
@@ -38,7 +40,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- 前端：http://localhost:4000
+- 前端：http://localhost:4000（prototype 畫面）
+- 地圖測試頁：http://localhost:4000/ui_test（原本的地圖 + 面板，用來確認地圖動態調整與 RWD 視窗）
 - 後端 API 文件：http://localhost:6001/docs
 
 修改原始碼會自動重載。**新增依賴後**需要重建：
@@ -100,6 +103,8 @@ npm run gen:api            # 從後端 OpenAPI 產生 TypeScript 型別（後端
 │  ├─ tests/
 │  └─ langgraph.json        LangGraph Studio 設定
 ├─ frontend/src/
+│  ├─ main.tsx              依網址切換：/ui_test → App.tsx（地圖測試），其他 → prototype
+│  ├─ prototype/            前端 prototype（暫時版本）
 │  ├─ api/                  後端呼叫
 │  └─ components/
 │     ├─ layout/AppShell    RWD 版面

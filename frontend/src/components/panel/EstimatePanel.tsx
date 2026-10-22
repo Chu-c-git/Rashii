@@ -1,15 +1,15 @@
-export type ApiStatus = 'checking' | 'ok' | 'error';
+export type ApiStatus = "checking" | "ok" | "error";
 
 const STATUS_TEXT: Record<ApiStatus, string> = {
-  checking: '連線中…',
-  ok: '後端已連線',
-  error: '後端無法連線',
+  checking: "連線中…",
+  ok: "後端已連線",
+  error: "後端無法連線",
 };
 
 const STATUS_COLOR: Record<ApiStatus, string> = {
-  checking: 'bg-gray-400',
-  ok: 'bg-green-500',
-  error: 'bg-red-500',
+  checking: "bg-gray-400",
+  ok: "bg-green-500",
+  error: "bg-red-500",
 };
 
 export default function EstimatePanel({ apiStatus }: { apiStatus: ApiStatus }) {
