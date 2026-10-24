@@ -7,7 +7,7 @@ Keep it short. Change it through a PR like any other code.
 
 Rashii — rent estimation & viewing-schedule multi-agent system (NCCU Agentic AI final project).
 
-- `backend/`: FastAPI + LangGraph, Python 3.12, uv, Gemini
+- `backend/`: FastAPI + LangGraph, Python 3.13, uv, Gemini
 - `frontend/`: React 19 + Vite + TypeScript + Tailwind 4, MapLibre + deck.gl
 - `data/`: ETL scripts only; `data/raw/` and `data/processed/` are not committed
 - Architecture & design decisions: `docs/architecture.md` — read before structural changes
