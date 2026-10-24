@@ -29,7 +29,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # 需 >= 26.12.1（安全性修補），與 frontend/Dockerfile 一致
+          node-version: 26.12.1
       # npm ci：嚴格依 package-lock.json 安裝，lock 不一致就失敗
       - run: npm ci
       - run: npm run format:check

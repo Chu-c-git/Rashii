@@ -26,7 +26,7 @@
 | LLM | Gemini（模型名稱放 `.env`） | 多模態；之後可切換模型做對照實驗 |
 | 觀測與評估 | LangSmith | 只需設定環境變數即可追蹤；Dataset + Experiment 用於報告第六節的三組對照 |
 | Python 套件管理 | uv | 快、lock 檔可重現 |
-| 基底映像 | `python:3.12-slim` | alpine 上 ortools/numpy 缺少預編譯 wheel |
+| 基底映像 | `python:3.13.17-slim` | alpine 上 ortools/numpy 缺少預編譯 wheel |
 
 ## 報告設計 ↔ 實作對照
 
