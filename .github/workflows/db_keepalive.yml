@@ -2,7 +2,7 @@ name: DB keepalive
 
 on:
   schedule:
-    - cron "0 0 */5 * *"
+    - cron: "0 0 */5 * *" # 每 5 天 UTC 00:00（台灣 08:00），避免 Supabase 免費方案 7 天無活動被暫停
   workflow_dispatch:
 
 jobs:
@@ -14,7 +14,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-        run:
+        run: |
           curl --fail --silent --show-error \
             "$SUPABASE_URL/rest/v1/keepalive?select=id&limit=1" \
             -H "apikey: $SUPABASE_KEY"
