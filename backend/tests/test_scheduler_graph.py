@@ -1,0 +1,184 @@
+"""行程管家 LangGraph 圖的端對端測試（會實際呼叫 OR-Tools，不呼叫 LLM）。"""
+
+import uuid
+
+from langgraph.types import Command
+
+from app.agents.scheduler.graph import build_scheduler_graph
+
+START = [24.99, 121.54]
+NEAR = [25.00, 121.55]
+MID = [24.995, 121.548]
+FAR = [25.03, 121.56]
+
+
+def start_run(inputs):
+    graph = build_scheduler_graph()
+    config = {"configurable": {"thread_id": str(uuid.uuid4())}}
+    return graph, config, graph.invoke(inputs, config)
+
+
+def paused_value(result):
+    """圖停下來（interrupt）時要給使用者看的內容。"""
+    assert "__interrupt__" in result, "預期圖會停下來等使用者"
+    return result["__interrupt__"][0].value
+
+
+def test_mode_b_all_fit_then_finalize_with_calendar():
+    graph, config, result = start_run(
+        {
+            "constraints": {
+                "start_location": START,
+                "available_from": "13:00",
+                "available_until": "18:00",
+                "date": "2026-11-14",
+                "hourly_wage_ntd": 200,
+            },
+            "candidates": [
+                {"listing_id": "A", "location": NEAR, "room_type": "套房", "appointment": "13:30"},
+                {
+                    "listing_id": "B",
+                    "location": FAR,
+                    "room_type": "整層住家",
+                    "appointment": "15:00",
+                },
+            ],
+        }
+    )
+    paused = paused_value(result)
+    assert paused["type"] == "confirm"
+    assert paused["recommendation"]["kind"] == "base"
+    assert result["planning_mode"] == "B"
+    assert result["landlord_drafts"] == []  # 都已約好，不需要傳訊息
+
+    final = graph.invoke(Command(resume={"choice": "recommended"}), config)
+    assert final["status"] == "done"
+    assert [(i["listing_id"], i["start"], i["end"]) for i in final["itinerary"]] == [
+        ("A", "13:30", "13:45"),
+        ("B", "15:00", "15:30"),
+    ]
+    assert final["ics"].count("BEGIN:VEVENT") == 2
+    assert "DTSTART:20261114T053000Z" in final["ics"]  # 台北 13:30 = UTC 05:30
+
+
+def test_asks_user_when_location_is_missing_then_continues():
+    graph, config, result = start_run(
+        {
+            "constraints": {"start_location": START},
+            "candidates": [
+                {"listing_id": "A", "title": "採光一房", "availability_text": "下午都可以"}
+            ],
+        }
+    )
+    paused = paused_value(result)
+    assert paused["type"] == "need_info"
+    assert any("採光一房" in q for q in paused["questions"])
+
+    result = graph.invoke(Command(resume={"candidates": {"A": {"location": NEAR}}}), config)
+    assert paused_value(result)["type"] == "confirm"
+
+
+def test_mode_a_infers_missing_data_and_drafts_invitations():
+    _, _, result = start_run(
+        {
+            "constraints": {"start_location": START},
+            "candidates": [
+                {
+                    "listing_id": "A",
+                    "title": "採光一房",
+                    "location": NEAR,
+                    "availability_text": "週六下午都可以",
+                },
+                {
+                    "listing_id": "B",
+                    "title": "木質暖宅",
+                    "location": FAR,
+                    "availability_text": "下午3點以後",
+                },
+            ],
+        }
+    )
+    assert paused_value(result)["type"] == "confirm"
+    assert result["planning_mode"] == "A"
+    # 缺的資料自行推估並標記，而不是全部丟回去問使用者
+    assert any("時薪" in a for a in result["assumptions"])
+    assert any("解讀為 15:00–21:00" in a for a in result["assumptions"])
+    drafts = {d["listing_id"]: d["text"] for d in result["landlord_drafts"]}
+    assert set(drafts) == {"A", "B"}
+    assert "想預約看房" in drafts["A"]
+
+
+def test_negotiates_with_finance_and_keeps_the_cheapest_listing():
+    # A、B 都約 14:00，當天只能看到 14:20、也不能改天：一定要放棄一間
+    graph, config, result = start_run(
+        {
+            "constraints": {
+                "start_location": START,
+                "available_from": "13:30",
+                "available_until": "14:20",
+                "allow_split_days": False,
+                "hourly_wage_ntd": 200,
+            },
+            "candidates": [
+                {
+                    "listing_id": "A",
+                    "location": NEAR,
+                    "room_type": "套房",
+                    "appointment": "14:00",
+                    "monthly_cost_ntd": 18250,  # 成本最低
+                },
+                {
+                    "listing_id": "B",
+                    "location": MID,
+                    "room_type": "套房",
+                    "appointment": "14:00",
+                    "monthly_cost_ntd": 21180,
+                },
+            ],
+        }
+    )
+    paused_value(result)
+    finance_replies = [m for m in result["messages"] if m["sender"] == "finance"]
+    assert finance_replies, "應該要和財務精算 Agent 協商"
+    if any(m["performative"] == "reject" for m in finance_replies):
+        assert "A" in result["protected"]
+
+    final = graph.invoke(Command(resume={"choice": "recommended"}), config)
+    assert [i["listing_id"] for i in final["itinerary"]] == ["A"]  # 保住成本最低的 A
+
+
+def test_replans_when_landlord_replies_with_new_time():
+    graph, config, result = start_run(
+        {
+            "constraints": {
+                "start_location": START,
+                "available_from": "12:40",
+                "available_until": "18:00",
+                "hourly_wage_ntd": 200,
+            },
+            "candidates": [
+                {"listing_id": "A", "location": NEAR, "appointment": "13:00"},
+                {"listing_id": "B", "location": FAR, "appointment": "13:45"},
+            ],
+        }
+    )
+    first = paused_value(result)
+    assert first["recommendation"]["kind"] != "base"  # 原本排不進
+    assert first["alternatives"]
+
+    result = graph.invoke(Command(resume={"updates": {"B": {"appointment": "14:30"}}}), config)
+    assert paused_value(result)["recommendation"]["kind"] == "base"
+    assert result["replan_count"] == 1
+
+
+def test_user_can_cancel():
+    graph, config, result = start_run(
+        {
+            "constraints": {"start_location": START},
+            "candidates": [{"listing_id": "A", "location": NEAR, "appointment": "14:00"}],
+        }
+    )
+    paused_value(result)
+    final = graph.invoke(Command(resume={"cancel": True}), config)
+    assert final["status"] == "cancelled"
+    assert "itinerary" not in final
