@@ -1,0 +1,37 @@
+[project]
+name = "rashii-data"
+version = "0.1.0"
+description = "Rashii: 資料 ETL（空間單位、租金統計）"
+requires-python = ">=3.13"
+dependencies = [
+    "geopandas>=1.2.0",
+    "h3>=4.5.0",
+    "httpx>=0.28.1",
+    "pandas>=3.1.1",
+    "pyarrow>=26.0.1",
+    "pyogrio>=0.13.0",
+    "pyproj>=3.8.0",
+    "python-dotenv>=1.2.4",
+    "shapely>=2.2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+]
+
+[tool.uv]
+# ETL 腳本集合，不安裝成 package
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
