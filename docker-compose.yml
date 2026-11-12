@@ -1,10 +1,12 @@
 # 開發用：docker compose up --build
-# 前端 http://localhost:4000 ，後端 http://localhost:6001/docs
+# 前端 http://localhost:4000 ，後端 http://localhost:6001/docs ，MCP server http://localhost:8100/mcp
 services:
   backend:
     container_name: rashii-backend
     build: ./backend
     env_file: .env
+    environment:
+      MCP_URL: http://mcp:8100/mcp
     volumes:
       # 掛載原始碼以支援熱重載；venv 放在映像內的 /opt/venv，不會被覆蓋
       - ./backend:/app
@@ -12,6 +14,19 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 6001 --reload
     ports:
       - "6001:6001"
+    depends_on:
+      - mcp
+
+  # 全組共用的 MCP server（rashii-tools）：所有 Agent 透過它使用計算工具
+  mcp:
+    container_name: rashii-mcp
+    build: ./backend
+    env_file: .env
+    volumes:
+      - ./backend:/app
+    command: python -m app.mcp_servers.server
+    ports:
+      - "8100:8100"
 
   frontend:
     container_name: rashii-frontend

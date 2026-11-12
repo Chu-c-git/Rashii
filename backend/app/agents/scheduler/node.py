@@ -1,4 +1,4 @@
-"""4. 行程管家 Agent 的各個節點（報告表 8、圖 9）。
+"""5. 行程管家 Agent 的各個節點（報告表 8、圖 9）。
 
 流程（見 graph.py）：
   understand → (缺資料) ask_user → understand
@@ -7,7 +7,8 @@
                                         → (使用者改條件) understand（重新規劃，最多 3 次）
 
 分工原則：
-  - 所有計算（排程、車資、代價）都由 tools/ 與 alternatives.py 的程式完成
+  - 所有計算（排程、車資、代價）都由程式完成：排程與交通時間透過共用 MCP server（rashii-tools）
+  - 與財務精算 Agent 的協商在系統內部直接呼叫（finance_channel.py）；A2A 只用在整個系統的最外層
   - LLM 只在規則看不懂房東的口語時段時才使用（time_parser.parse_with_llm）
   - 改約訊息只產生草稿，由使用者確認後自行發送（報告第七節）
 """
@@ -23,9 +24,10 @@ from app.agents.scheduler.alternatives import (
     plan_trip,
     reschedule_sensitivity,
 )
-from app.agents.scheduler.finance_proxy import review_drop_proposal
+from app.agents.scheduler.finance_channel import FinanceReviewer, get_finance_reviewer
 from app.agents.scheduler.state import AgentMessage, CandidateInput, SchedulerState
 from app.agents.scheduler.time_parser import parse_availability, parse_with_llm
+from app.agents.scheduler.tool_client import SchedulingTools, get_scheduling_tools
 from app.tools.route_solver import Visit, hhmm_to_minute, minute_to_hhmm
 from app.tools.schedule_cost import DEFAULT_HOURLY_WAGE_NTD
 
@@ -208,8 +210,8 @@ def ask_user_node(state: SchedulerState) -> dict:
     }
 
 
-def plan_node(state: SchedulerState) -> dict:
-    """行動：排程並試算替代方案。協商後受保護的物件，優先度提高到必看等級。"""
+def plan_node(state: SchedulerState, tools: SchedulingTools | None = None) -> dict:
+    """行動：透過排程工具（MCP）排程並試算替代方案。協商後受保護的物件，優先度提高到必看等級。"""
     constraints = state["constraints"]
     protected = set(state.get("protected") or [])
     stops = []
@@ -228,6 +230,7 @@ def plan_node(state: SchedulerState) -> dict:
         hourly_wage_ntd=constraints["hourly_wage_ntd"],
         allow_taxi=constraints["allow_taxi"],
         allow_split_days=constraints["allow_split_days"],
+        tools=tools or get_scheduling_tools(),
     )
     plan = plan_trip(req)
     return {
@@ -236,13 +239,13 @@ def plan_node(state: SchedulerState) -> dict:
     }
 
 
-def negotiate_node(state: SchedulerState) -> dict:
-    """MAS 協商：最佳方案要剔除物件時，先徵詢財務精算 Agent；被反對就保護該物件並重排。"""
+def negotiate_node(state: SchedulerState, finance: FinanceReviewer | None = None) -> dict:
+    """MAS 協商：最佳方案要剔除物件時，先透過 A2A 徵詢財務精算 Agent；被反對就保護該物件並重排。"""
     alternatives = state["plan"]["alternatives"]
     protected = list(state.get("protected") or [])
     already_accepted = {
         m["content"].get("drop")
-        for m in state.get("messages") or []
+        for m in state.get("agent_messages") or []
         if m["sender"] == "finance" and m["performative"] == "accept"
     }
     best = alternatives[0]
@@ -264,12 +267,12 @@ def negotiate_node(state: SchedulerState) -> dict:
         },
         "reason": f"時段衝突，總代價最低的方案（{best['summary']}）需要放棄 {listing_id}。",
     }
-    reply = review_drop_proposal(proposal, state.get("candidates") or [])
+    reply = (finance or get_finance_reviewer()).review(proposal, state.get("candidates") or [])
     rounds = state.get("negotiation_rounds", 0) + 1
     if reply["performative"] == "reject":
         protected.append(listing_id)
     return {
-        "messages": [proposal, reply],
+        "agent_messages": [proposal, reply],
         "protected": protected,
         "negotiation_rounds": rounds,
         "negotiation_outcome": "rejected" if reply["performative"] == "reject" else "accepted",
@@ -294,7 +297,7 @@ def recommend_node(state: SchedulerState) -> dict:
         chosen = acceptable[0] if acceptable else alternatives[0]
         lines.append(f"推薦：{chosen['summary']}")
 
-        for m in state.get("messages") or []:
+        for m in state.get("agent_messages") or []:
             if m["sender"] == "finance" and m["performative"] == "reject":
                 lines.append(f"財務精算 Agent 反對剔除：{m['reason']}")
         if not acceptable and protected & set(_dropped_ids(chosen)):
@@ -395,15 +398,22 @@ def confirm_node(state: SchedulerState) -> dict:
             ],
             "landlord_drafts": state.get("landlord_drafts", []),
             "assumptions": state.get("assumptions", []),
-            "messages": state.get("messages", []),
+            "agent_messages": state.get("agent_messages", []),
         }
     )
     if decision.get("cancel"):
-        return {"user_decision": decision, "status": "cancelled"}
+        return {
+            "user_decision": decision,
+            "status": "cancelled",
+        }
     if "updates" in decision:
         replans = state.get("replan_count", 0) + 1
         if replans > MAX_REPLANS:
-            return {"user_decision": decision, "replan_count": replans, "status": "gave_up"}
+            return {
+                "user_decision": decision,
+                "replan_count": replans,
+                "status": "gave_up",
+            }
         return {
             "user_decision": decision,
             "candidates": _merge_updates(state.get("candidates") or [], decision["updates"]),
@@ -445,9 +455,10 @@ def finalize_node(state: SchedulerState) -> dict:
                 }
             )
     viewing_date = state.get("constraints", {}).get("date")
+    ics = to_ics(itinerary, viewing_date) if viewing_date else ""
     return {
         "itinerary": itinerary,
-        "ics": to_ics(itinerary, viewing_date) if viewing_date else "",
+        "ics": ics,
         "status": "done",
     }
 

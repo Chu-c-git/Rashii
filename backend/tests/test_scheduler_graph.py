@@ -1,10 +1,16 @@
-"""行程管家 LangGraph 圖的端對端測試（會實際呼叫 OR-Tools，不呼叫 LLM）。"""
+"""行程管家 LangGraph 圖的端對端測試（會實際呼叫 OR-Tools，不呼叫 LLM）。
+
+這裡用本機版的排程工具，專注測流程；透過 MCP 執行的情況見 test_mcp_server.py。
+"""
 
 import uuid
 
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+from app.agents.scheduler.finance_channel import LocalFinanceReviewer
 from app.agents.scheduler.graph import build_scheduler_graph
+from app.agents.scheduler.tool_client import LocalSchedulingTools
 
 START = [24.99, 121.54]
 NEAR = [25.00, 121.55]
@@ -13,7 +19,9 @@ FAR = [25.03, 121.56]
 
 
 def start_run(inputs):
-    graph = build_scheduler_graph()
+    graph = build_scheduler_graph(
+        InMemorySaver(), tools=LocalSchedulingTools(), finance=LocalFinanceReviewer()
+    )
     config = {"configurable": {"thread_id": str(uuid.uuid4())}}
     return graph, config, graph.invoke(inputs, config)
 
@@ -138,7 +146,7 @@ def test_negotiates_with_finance_and_keeps_the_cheapest_listing():
         }
     )
     paused_value(result)
-    finance_replies = [m for m in result["messages"] if m["sender"] == "finance"]
+    finance_replies = [m for m in result["agent_messages"] if m["sender"] == "finance"]
     assert finance_replies, "應該要和財務精算 Agent 協商"
     if any(m["performative"] == "reject" for m in finance_replies):
         assert "A" in result["protected"]

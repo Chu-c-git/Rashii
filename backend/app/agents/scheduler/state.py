@@ -1,7 +1,7 @@
 """行程管家 Agent 自己的 State（另開一張圖，不改共用的 app/agents/state.py，已在群組確認）。
 
 注意：State 只放 JSON 型別（dict、list、str、int、float、bool、None），
-這樣 checkpointer 存檔與 API 回傳都不用額外轉換。
+這樣 checkpointer 存檔、interrupt 內容與 API 回傳都不用額外轉換。
 """
 
 import operator
@@ -65,7 +65,7 @@ class SchedulerState(TypedDict, total=False):
     protected: list[str]  # 協商後不可剔除的物件
     negotiation_rounds: int
     negotiation_outcome: Literal["none", "accepted", "rejected"]  # 最近一輪協商的結果
-    messages: Annotated[list[AgentMessage], operator.add]  # Agent 之間的訊息紀錄（累積）
+    agent_messages: Annotated[list[AgentMessage], operator.add]  # Agent 之間的協商紀錄（累積）
 
     # --- 推薦與使用者確認 ---
     recommendation: dict  # kind, summary, cost, explanation, schedule, second_day

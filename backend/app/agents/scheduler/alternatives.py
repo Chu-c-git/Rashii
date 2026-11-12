@@ -17,16 +17,16 @@ LLM 之後只負責：向使用者說明取捨、擬改約訊息草稿。
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from app.agents.scheduler.tool_client import LocalSchedulingTools, SchedulingTools
 from app.tools.fares import is_night, taxi_fare, transit_fare
 from app.tools.maps import (
     DETOUR_FACTOR,
     LatLng,
     TravelMode,
-    build_route_matrix,
     estimate_travel_minutes,
     haversine_km,
 )
-from app.tools.route_solver import ScheduleResult, Visit, minute_to_hhmm, solve_viewing_route
+from app.tools.route_solver import ScheduleResult, Visit, minute_to_hhmm
 from app.tools.schedule_cost import (
     DEFAULT_HOURLY_WAGE_NTD,
     LANDLORD_REFUSAL_RATE,
@@ -58,6 +58,7 @@ class TripRequest:
     hourly_wage_ntd: float = DEFAULT_HOURLY_WAGE_NTD  # 時薪（元／小時），來自長期記憶
     allow_taxi: bool = True
     allow_split_days: bool = True  # 使用者是否能改天再來（例如這週只有週六有空就不行）
+    tools: SchedulingTools | None = None  # 排程工具（MCP 或本機版），None 時用本機版
 
 
 @dataclass
@@ -87,9 +88,11 @@ def _locations(req: TripRequest) -> dict[str, LatLng]:
 
 
 def _solve(req: TripRequest, visits: list[Visit], mode: TravelMode) -> ScheduleResult:
+    """排一次路線。交通時間與排程都交給 SchedulingTools（MCP 或本機版）。"""
+    tools = req.tools or LocalSchedulingTools()
     loc = _locations(req)
-    matrix = build_route_matrix(req.start, [loc[v.listing_id] for v in visits], mode)
-    return solve_viewing_route(visits, matrix, req.start_minute, req.buffer)
+    matrix = tools.travel_matrix(req.start, [loc[v.listing_id] for v in visits], mode)
+    return tools.solve_route(visits, matrix, req.start_minute, req.buffer)
 
 
 def _mode_fare(mode: TravelMode, legs: int) -> int:

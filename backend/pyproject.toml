@@ -14,6 +14,7 @@ dependencies = [
     "langchain-google-genai>=2.1",
     "langsmith>=0.3",
     "ortools>=9.12",
+    "mcp>=2",
 ]
 
 [dependency-groups]

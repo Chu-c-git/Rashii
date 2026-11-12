@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     google_maps_api_key: str = ""
     cors_origins: list[str] = ["http://localhost:4000"]
     data_dir: str = "/data"
+    # 全組共用的 MCP server；留空時 Agent 在同一支程式內直接呼叫工具（單元測試、本機開發）
+    mcp_url: str = ""  # 例：http://mcp:8100/mcp
 
 
 @lru_cache
