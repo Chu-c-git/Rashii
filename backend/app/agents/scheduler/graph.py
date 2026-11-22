@@ -1,12 +1,14 @@
 """行程管家 Agent 的 LangGraph 圖（自己的 State，見 scheduler/state.py；之後由主圖當子圖接入）。
 
-    START → enrich（地址轉座標、查資料庫）→ understand ─┬─ 缺資料 → ask_user（問使用者）→ enrich
+    START → interpret（看懂文字描述）→ enrich（長期記憶、地址轉座標、查資料庫）
+          → understand ─┬─ 缺資料 → ask_user（問使用者）→ enrich
                                             └─ plan ─┬─ 全部排得進 → recommend
                                                      └─ negotiate ─┬─ 財務精算反對 → plan
                                                                    ├─ 財務精算同意 → negotiate
                                                                    └─ 無需協商 → recommend
             recommend → confirm（停下來等使用者決定）─┬─ 選定方案 → finalize → END
-                                                     ├─ 改了條件 → enrich → understand（最多 3 次）
+                                                     ├─ 改了條件／房東回覆 → enrich（最多 3 次）
+                                                     ├─ 看不懂房東回覆 → confirm（再問一次）
                                                      └─ 取消／放棄 → END
 
 資料：
@@ -29,11 +31,13 @@
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.scheduler.finance_channel import FinanceReviewer
+from app.agents.scheduler.memory import PreferenceMemory
 from app.agents.scheduler.node import (
     ask_user_node,
     confirm_node,
     enrich_node,
     finalize_node,
+    interpret_node,
     negotiate_node,
     plan_node,
     recommend_node,
@@ -55,6 +59,7 @@ def build_scheduler_graph(
     finance: FinanceReviewer | None = None,
     repo: RentalRepository | None = None,
     maps: GoogleMapsClient | None = None,
+    memory: PreferenceMemory | None = None,
 ):
     """建立行程管家的圖。
 
@@ -62,6 +67,7 @@ def build_scheduler_graph(
     tools／finance：指定排程工具與協商對象（測試用）；None 時排程工具依 .env 設定選擇 MCP 或本機版。
     repo：查物件資料用的資料庫（測試用）；None 時依 .env 設定連 Supabase，沒設定就略過。
     maps：地址轉座標用的 Google Maps 客戶端（測試用）；None 時依 .env 的金鑰建立。
+    memory：長期記憶（測試用）；None 時用後端共用的記憶。
     """
     builder = StateGraph(SchedulerState)
 
@@ -72,8 +78,12 @@ def build_scheduler_graph(
         return negotiate_node(state, finance)
 
     def enrich(state: SchedulerState) -> dict:
-        return enrich_node(state, repo, maps)
+        return enrich_node(state, repo, maps, memory)
 
+    def finalize(state: SchedulerState) -> dict:
+        return finalize_node(state, memory)
+
+    builder.add_node("interpret", interpret_node)
     builder.add_node("enrich", enrich)
     builder.add_node("understand", understand_node)
     builder.add_node("ask_user", ask_user_node)
@@ -81,9 +91,10 @@ def build_scheduler_graph(
     builder.add_node("negotiate", negotiate)
     builder.add_node("recommend", recommend_node)
     builder.add_node("confirm", confirm_node)
-    builder.add_node("finalize", finalize_node)
+    builder.add_node("finalize", finalize)
 
-    builder.add_edge(START, "enrich")
+    builder.add_edge(START, "interpret")
+    builder.add_edge("interpret", "enrich")
     builder.add_edge("enrich", "understand")
     builder.add_conditional_edges("understand", route_after_understand, ["ask_user", "plan"])
     builder.add_edge("ask_user", "enrich")
@@ -95,7 +106,7 @@ def build_scheduler_graph(
     builder.add_conditional_edges(
         "confirm",
         route_after_confirm,
-        {"finalize": "finalize", "understand": "enrich", "end": END},
+        {"finalize": "finalize", "understand": "enrich", "confirm": "confirm", "end": END},
     )
     builder.add_edge("finalize", END)
 

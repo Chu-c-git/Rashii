@@ -78,6 +78,8 @@ class ScheduleRequest(BaseModel):
                         "available_until": "18:00",
                     },
                     "candidates": [{"listing_id": "108"}],
+                    "message": "想從政大出發，五點前要結束，不想搭計程車",
+                    "user_id": "demo-user",
                 }
             ]
         }
@@ -85,6 +87,17 @@ class ScheduleRequest(BaseModel):
 
     candidates: list[CandidateIn] = Field(min_length=1)
     constraints: ConstraintsIn = Field(default_factory=ConstraintsIn)
+    message: str | None = Field(
+        None, description="用文字描述需求（選填），行程管家會看懂並轉成條件；欄位已填的優先"
+    )
+    user_id: str | None = Field(
+        None, description="使用者代號（選填）；有提供時會記住時薪、出發地等偏好，下次自動沿用"
+    )
+
+
+class LandlordReplyIn(BaseModel):
+    listing_id: str
+    text: str = Field(min_length=1, description="房東的回覆原文，例：改三點半可以嗎？")
 
 
 class ResumeRequest(BaseModel):
@@ -92,7 +105,8 @@ class ResumeRequest(BaseModel):
 
     - need_info：candidates／constraints 補上缺的欄位，例 {"candidates": {"A": {"address": "..."}}}
     - awaiting_confirmation：choice 採用某個方案；或 updates 改條件（例如房東回覆新時間），
-      例 {"updates": {"B": {"appointment": "14:30"}}}；或 cancel: true 取消
+      例 {"updates": {"B": {"appointment": "14:30"}}}；或 landlord_reply 直接貼上房東的回覆，
+      由行程管家看懂後重新規劃；或 cancel: true 取消
     """
 
     model_config = ConfigDict(
@@ -101,12 +115,14 @@ class ResumeRequest(BaseModel):
                 {"choice": "recommended"},
                 {"updates": {"108": {"appointment": "14:30"}}},
                 {"cancel": True},
+                {"landlord_reply": {"listing_id": "108", "text": "改三點半可以嗎？"}},
                 {"candidates": {"108": {"address": "臺北市文山區景文街"}}},
             ]
         }
     )
 
     choice: Choice | None = None
+    landlord_reply: LandlordReplyIn | None = None
     updates: dict[str, dict[str, Any]] | None = None
     cancel: bool | None = None
     candidates: dict[str, dict[str, Any]] | None = None
@@ -118,9 +134,9 @@ class ResumeRequest(BaseModel):
         if not given:
             raise ValueError("請至少填寫一個欄位")
         # 補資料（candidates／constraints）可以一起送；確認階段的 choice／updates／cancel 只能擇一
-        actions = [k for k in ("choice", "updates", "cancel") if k in given]
+        actions = [k for k in ("choice", "updates", "landlord_reply", "cancel") if k in given]
         if len(actions) > 1 or (actions and {"candidates", "constraints"} & set(given)):
-            raise ValueError("一次只能做一件事：choice、updates、cancel、補資料 擇一")
+            raise ValueError("一次只能做一件事：採用方案、改條件、房東回覆、取消、補資料 擇一")
         return self
 
 
@@ -139,9 +155,19 @@ class RouteStop(BaseModel):
     leave: str = Field(description="看完離開時間 HH:MM")
 
 
+class TraceStepOut(BaseModel):
+    node: str = Field(description="流程節點名稱")
+    stage: str = Field(description="感知／規劃／協商／反思／人機協作／行動")
+    detail: str = Field(description="這一步做了什麼判斷")
+
+
 class ScheduleResponse(BaseModel):
     thread_id: str
     status: Status
+    notice: str | None = Field(None, description="需要使用者注意的提示，例如看不懂房東的回覆")
+    trace: list[TraceStepOut] = Field(
+        default_factory=list, description="行程管家每一步的判斷（Agent 的思考過程）"
+    )
     questions: list[str] = Field(default_factory=list, description="need_info 時要問使用者的問題")
     assumptions: list[str] = Field(default_factory=list, description="行程管家自行推估的項目")
     start: list[float] | None = Field(None, description="出發地 [緯度, 經度]")
@@ -194,10 +220,12 @@ def _route(values: dict, recommendation: dict) -> list[RouteStop]:
 def _respond(graph, thread_id: str, result: dict) -> ScheduleResponse:
     values = graph.get_state({"configurable": {"thread_id": thread_id}}).values
     start = (values.get("constraints") or {}).get("start_location")
+    trace = values.get("trace") or []
     if "__interrupt__" not in result:
         return ScheduleResponse(
             thread_id=thread_id,
             status=result.get("status", "done"),
+            trace=trace,
             assumptions=result.get("assumptions", []),
             start=start,
             itinerary=result.get("itinerary", []),
@@ -208,6 +236,7 @@ def _respond(graph, thread_id: str, result: dict) -> ScheduleResponse:
         return ScheduleResponse(
             thread_id=thread_id,
             status="need_info",
+            trace=trace,
             questions=payload.get("questions", []),
             assumptions=payload.get("assumptions", []),
             start=start,
@@ -216,6 +245,8 @@ def _respond(graph, thread_id: str, result: dict) -> ScheduleResponse:
     return ScheduleResponse(
         thread_id=thread_id,
         status="awaiting_confirmation",
+        notice=payload.get("notice"),
+        trace=trace,
         assumptions=payload.get("assumptions", []),
         start=start,
         route=_route(values, recommendation),
@@ -234,6 +265,10 @@ def start_schedule(req: ScheduleRequest, graph: SchedulerGraph) -> ScheduleRespo
         "candidates": [c.model_dump(exclude_none=True) for c in req.candidates],
         "constraints": req.constraints.model_dump(exclude_none=True),
     }
+    if req.message:
+        inputs["request_text"] = req.message
+    if req.user_id:
+        inputs["user_id"] = req.user_id
     result = graph.invoke(inputs, {"configurable": {"thread_id": thread_id}})
     return _respond(graph, thread_id, result)
 

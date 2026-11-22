@@ -31,6 +31,16 @@ REQUEST = {
 }  # fmt: skip
 
 
+@pytest.fixture(autouse=True)
+def no_llm(monkeypatch):
+    """不呼叫真的 LLM（就算 .env 有設定模型也一樣）。"""
+
+    def missing():
+        raise RuntimeError("測試不使用 LLM")
+
+    monkeypatch.setattr("app.agents.llm.get_llm", missing)
+
+
 @pytest.fixture
 def client():
     graph = build_scheduler_graph(
@@ -88,6 +98,22 @@ def test_unknown_thread_and_empty_reply_are_rejected(client):
     assert client.post(f"/api/schedule/{body['thread_id']}/resume", json={}).status_code == 422
     mixed = {"choice": "recommended", "cancel": True}  # 同時採用又取消，意思矛盾
     assert client.post(f"/api/schedule/{body['thread_id']}/resume", json=mixed).status_code == 422
+
+
+def test_trace_message_and_landlord_reply_through_api(client):
+    req = {**REQUEST, "message": "五點前結束", "user_id": "api-user"}
+    body = client.post("/api/schedule", json=req).json()
+    assert body["status"] == "awaiting_confirmation"
+    assert [s["node"] for s in body["trace"]][:2] == ["interpret", "enrich"]
+
+    reply = {"landlord_reply": {"listing_id": "B", "text": "改四點可以嗎"}}
+    res = client.post(f"/api/schedule/{body['thread_id']}/resume", json=reply).json()
+    assert res["status"] == "awaiting_confirmation"
+    assert [s for s in res["route"] if s["listing_id"] == "B"][0]["arrival"] == "16:00"
+
+    unclear = {"landlord_reply": {"listing_id": "B", "text": "再說吧"}}
+    res = client.post(f"/api/schedule/{body['thread_id']}/resume", json=unclear).json()
+    assert res["notice"] and res["status"] == "awaiting_confirmation"
 
 
 def test_request_needs_at_least_one_candidate(client):

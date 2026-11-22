@@ -23,6 +23,7 @@ class CandidateInput(TypedDict, total=False):
     asking_rent_ntd: int  # 開價（元／月）
     estimated_rent_ntd: int  # 市場分析 Agent 的估價中位數（元／月），用來判斷優先度
     monthly_cost_ntd: int  # 財務精算 Agent 算出的每月真實居住成本（元），協商時使用
+    unavailable: bool  # 房東說當天不行
 
 
 class UserConstraints(TypedDict, total=False):
@@ -50,10 +51,22 @@ class AgentMessage(TypedDict):
     reason: str  # 給人看的理由
 
 
+class TraceStep(TypedDict):
+    """行程管家每一步的判斷，給前端顯示「Agent 在想什麼」。"""
+
+    node: str  # 節點名稱，例：plan
+    stage: str  # 感知／規劃／協商／反思／人機協作／行動
+    detail: str  # 給人看的一句話
+
+
 class SchedulerState(TypedDict, total=False):
     # --- 輸入 ---
     candidates: list[CandidateInput]
     constraints: UserConstraints
+    request_text: str  # 使用者用文字描述的需求（選填），由 interpret 轉成條件
+    user_id: str  # 用來記住使用者偏好（長期記憶）；沒有就不記
+    interpreted: bool  # request_text 已經解讀過
+    recalled: bool  # 已經讀過長期記憶
 
     # --- 查資料庫補齊的內容（enrich）---
     data_notes: list[str]  # 從資料庫補了哪些欄位、用了哪些區域統計，併入 assumptions 告知使用者
@@ -63,6 +76,7 @@ class SchedulerState(TypedDict, total=False):
     assumptions: list[str]  # Agent 自行推估並標記的項目
     questions: list[str]  # 需要問使用者的問題
     planning_mode: Literal["A", "B"]  # A：還沒約，反推建議時段；B：都已約好，檢查可行性
+    defaulted_fields: list[str]  # 行程管家自行套用預設值的條件欄位（不寫進長期記憶）
 
     # --- 排程與協商 ---
     plan: dict  # alternatives.TripPlan 轉成的 dict
@@ -71,11 +85,13 @@ class SchedulerState(TypedDict, total=False):
     negotiation_rounds: int
     negotiation_outcome: Literal["none", "accepted", "rejected"]  # 最近一輪協商的結果
     agent_messages: Annotated[list[AgentMessage], operator.add]  # Agent 之間的協商紀錄（累積）
+    trace: Annotated[list[TraceStep], operator.add]  # 每一步的判斷（累積）
 
     # --- 推薦與使用者確認 ---
     recommendation: dict  # kind, summary, cost, explanation, schedule, second_day
     landlord_drafts: list[dict]  # [{listing_id, text}]，只是草稿，由使用者自行發送
     user_decision: dict
+    reply_notice: str  # 看不懂房東回覆時給使用者的提示（看懂後清空）
     replan_count: int
 
     # --- 最終輸出 ---

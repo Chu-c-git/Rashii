@@ -1,7 +1,7 @@
 """5. 行程管家 Agent 的各個節點（報告表 8、圖 9）。
 
 流程（見 graph.py）：
-  enrich（地址轉座標、查資料庫補齊位置、房型、租金）→ understand
+  interpret（看懂文字描述）→ enrich（長期記憶、地址轉座標、查資料庫補齊）→ understand
          → (缺資料) ask_user → enrich（使用者補的地址也會換算）
              → plan → (排不進) negotiate ⇄ plan（與財務精算協商）
                     → recommend → confirm → finalize
@@ -26,7 +26,9 @@ from app.agents.scheduler.alternatives import (
     reschedule_sensitivity,
 )
 from app.agents.scheduler.finance_channel import FinanceReviewer, get_finance_reviewer
-from app.agents.scheduler.state import AgentMessage, CandidateInput, SchedulerState
+from app.agents.scheduler.language import interpret_landlord_reply, interpret_request
+from app.agents.scheduler.memory import PreferenceMemory, get_preference_memory
+from app.agents.scheduler.state import AgentMessage, CandidateInput, SchedulerState, TraceStep
 from app.agents.scheduler.time_parser import parse_availability, parse_with_llm
 from app.agents.scheduler.tool_client import SchedulingTools, get_scheduling_tools
 from app.data.repository import RentalRepository, RepositoryError, get_rental_repository
@@ -59,6 +61,18 @@ OVERPRICED_RATIO = 1.10
 
 DEFAULT_DAY = ("13:00", "18:00")  # 使用者沒說時，以週末下午計（假設）
 
+FIELD_NAMES = {
+    "date": "日期",
+    "available_from": "最早出發",
+    "available_until": "最晚結束",
+    "start_address": "出發地",
+    "start_location": "出發地座標",
+    "mode": "交通方式",
+    "allow_taxi": "可搭計程車",
+    "allow_split_days": "可改天再看",
+    "hourly_wage_ntd": "時薪（元）",
+}
+
 KIND_NAMES = {
     "taxi": "搭計程車",
     "drop": "直接放棄",
@@ -68,6 +82,10 @@ KIND_NAMES = {
 
 
 # ---------- 小工具 ----------
+
+
+def _step(node: str, stage: str, detail: str) -> list[TraceStep]:
+    return [{"node": node, "stage": stage, "detail": detail}]
 
 
 def _title(candidate: CandidateInput) -> str:
@@ -180,13 +198,53 @@ def _lookup_listing(
     return updated
 
 
+def interpret_node(state: SchedulerState) -> dict:
+    """感知：使用者用文字描述需求時，先看懂再轉成條件。表單已填的欄位優先，不會被覆寫。"""
+    text = (state.get("request_text") or "").strip()
+    if not text or state.get("interpreted"):
+        return {}
+    result = interpret_request(text)
+    constraints = dict(state.get("constraints") or {})
+    picked = {k: v for k, v in result["constraints"].items() if k not in constraints}
+    constraints.update(picked)
+
+    candidates = list(state.get("candidates") or [])
+    must_see = []
+    for i, candidate in enumerate(candidates):
+        names = {candidate["listing_id"], candidate.get("title") or ""} - {""}
+        if any(
+            m in names or (len(m) >= 2 and any(m in n for n in names)) for m in result["must_see"]
+        ):
+            candidates[i] = {**candidate, "must_see": True}
+            must_see.append(_title(candidate))
+
+    notes = []
+    if picked:
+        shown = "、".join(f"{FIELD_NAMES.get(k, k)} {v}" for k, v in picked.items())
+        notes.append(f"從你的描述解讀出：{shown}。")
+    if must_see:
+        notes.append(f"你說一定要看：{'、'.join(must_see)}。")
+    if result["source"] == "none":
+        notes.append("看不懂你的文字描述，請改用欄位填寫條件。")
+    detail = notes[0] if notes else "你的描述沒有新的條件，沿用表單內容。"
+    return {
+        "constraints": constraints,
+        "candidates": candidates,
+        "interpreted": True,
+        "data_notes": notes,
+        "trace": _step("interpret", "感知", detail),
+    }
+
+
 def enrich_node(
     state: SchedulerState,
     repo: RentalRepository | None = None,
     maps: GoogleMapsClient | None = None,
+    memory: PreferenceMemory | None = None,
 ) -> dict:
     """感知：先自己補齊資料，補不到的才交給 understand 問使用者。
 
+    - 長期記憶：沿用使用者上次自己提供的時薪、出發地、交通方式（這次沒填的才用）
     - 出發地與物件只有地址時：用 Google Geocoding 換算座標
     - 物件的位置、房型、開價：rental591 的物件資料（listing_id 為 591 物件編號）
     - 還沒有市場分析估價時：用所在六角網格（樣本不足時退到所在里）同房型的近期租金中位數暫代
@@ -197,11 +255,29 @@ def enrich_node(
     notes: list[str] = []
     result: dict = {}
 
-    constraints = state.get("constraints") or {}
+    constraints = dict(state.get("constraints") or {})
+    user_id = state.get("user_id")
+    if user_id and not state.get("recalled"):  # 第一次執行時才讀記憶
+        result["recalled"] = True
+        memory = memory if memory is not None else get_preference_memory()
+        remembered = {k: v for k, v in memory.get(user_id).items() if k not in constraints}
+        if "start_location" in constraints or "start_address" in constraints:
+            remembered.pop("start_location", None)
+            remembered.pop("start_address", None)
+        if remembered:
+            constraints.update(remembered)
+            result["constraints"] = constraints
+            parts = [f"{FIELD_NAMES.get(k, k)} {v}" for k, v in remembered.items()]
+            parts = [p for p, k in zip(parts, remembered, strict=True) if k != "start_location"]
+            if "start_location" in remembered and "start_address" not in remembered:
+                parts.append("出發地")
+            notes.append(f"沿用你上次的設定：{'、'.join(parts)}。")
+
     if not constraints.get("start_location") and constraints.get("start_address"):
         point = _geocode(maps, constraints["start_address"], "出發地", notes)
         if point:
-            result["constraints"] = {**constraints, "start_location": point}
+            constraints["start_location"] = point
+            result["constraints"] = constraints
 
     candidates = state.get("candidates") or []
     enriched: list[CandidateInput] = []
@@ -220,7 +296,14 @@ def enrich_node(
         result["candidates"] = enriched
 
     previous = state.get("data_notes") or []
-    result["data_notes"] = previous + [n for n in notes if n not in previous]
+    new_notes = [n for n in notes if n not in previous]
+    result["data_notes"] = previous + new_notes
+    detail = (
+        f"自己補齊資料（{len(new_notes)} 項）：{new_notes[0]}"
+        if new_notes
+        else "資料已齊全，不需要另外查詢。"
+    )
+    result["trace"] = _step("enrich", "感知", detail)
     return result
 
 
@@ -229,6 +312,7 @@ def understand_node(state: SchedulerState) -> dict:
     constraints = dict(state.get("constraints") or {})
     assumptions: list[str] = list(state.get("data_notes") or [])
     questions: list[str] = []
+    defaulted = [k for k in ("mode", "allow_taxi", "allow_split_days") if k not in constraints]
 
     if not constraints.get("start_location"):
         questions.append("請提供出發地點（地址或座標）。")
@@ -240,6 +324,7 @@ def understand_node(state: SchedulerState) -> dict:
             f"{constraints['available_until']} 計。"
         )
     if not constraints.get("hourly_wage_ntd"):
+        defaulted.append("hourly_wage_ntd")
         constraints["hourly_wage_ntd"] = DEFAULT_HOURLY_WAGE_NTD
         assumptions.append(
             f"你沒有提供時薪，以 2026 年基本工資時薪 {DEFAULT_HOURLY_WAGE_NTD} 元換算時間成本。"
@@ -259,6 +344,9 @@ def understand_node(state: SchedulerState) -> dict:
     all_appointed = True
     for candidate in state.get("candidates") or []:
         lid, title = candidate["listing_id"], _title(candidate)
+        if candidate.get("unavailable"):
+            assumptions.append(f"「{title}」的房東說當天不行，這次不排，可以考慮改天再看。")
+            continue
         if not candidate.get("location"):
             questions.append(f"請提供「{title}」的地址或座標。")
             continue
@@ -311,13 +399,25 @@ def understand_node(state: SchedulerState) -> dict:
             }
         )
 
+    mode = "B" if visits and all_appointed else "A"
+    if questions:
+        detail = f"檢查資料：還缺 {len(questions)} 項無法自行推估，需要問你。"
+    else:
+        how = (
+            "都已約好時間，檢查能不能全部趕上"
+            if mode == "B"
+            else "尚未約時間，依你的空檔反推建議時段"
+        )
+        detail = f"檢查資料：{len(visits)} 間可以排；{how}。"
     return {
         "constraints": constraints,
         "visits": visits,
         "assumptions": assumptions,
         "questions": questions,
-        "planning_mode": "B" if visits and all_appointed else "A",
+        "planning_mode": mode,
+        "defaulted_fields": defaulted,
         "status": "need_info" if questions else "awaiting_confirmation",
+        "trace": _step("understand", "感知", detail),
     }
 
 
@@ -363,9 +463,23 @@ def plan_node(state: SchedulerState, tools: SchedulingTools | None = None) -> di
         departure_time=_departure_time(constraints),
     )
     plan = plan_trip(req)
+    base = plan.base
+    if base.feasible:
+        detail = (
+            f"排出路線：{len(base.order)} 間全部排得進，交通共 {base.total_travel_minutes} 分鐘。"
+        )
+    elif plan.alternatives:
+        best = plan.alternatives[0]
+        detail = (
+            f"{'、'.join(base.conflicts)} 排不進；試算 {len(plan.alternatives)} 個替代方案，"
+            f"代價最低的是「{best.summary}」（約 {round(best.cost.total_ntd):,} 元）。"
+        )
+    else:
+        detail = f"{'、'.join(base.conflicts)} 排不進，也找不到可行的替代方案。"
     return {
         "plan": asdict(plan),
         "sensitivity": reschedule_sensitivity(plan, req.hourly_wage_ntd),
+        "trace": _step("plan", "規劃", detail),
     }
 
 
@@ -401,11 +515,16 @@ def negotiate_node(state: SchedulerState, finance: FinanceReviewer | None = None
     rounds = state.get("negotiation_rounds", 0) + 1
     if reply["performative"] == "reject":
         protected.append(listing_id)
+    verdict = "反對" if reply["performative"] == "reject" else "同意"
+    detail = f"提議剔除 {listing_id}，徵詢財務精算 Agent → {verdict}：{reply['reason']}"
+    if reply["performative"] == "reject":
+        detail += f" 因此保留 {listing_id}，重新排程。"
     return {
         "agent_messages": [proposal, reply],
         "protected": protected,
         "negotiation_rounds": rounds,
         "negotiation_outcome": "rejected" if reply["performative"] == "reject" else "accepted",
+        "trace": _step("negotiate", "協商", detail),
     }
 
 
@@ -455,10 +574,16 @@ def recommend_node(state: SchedulerState) -> dict:
         "second_day": chosen.get("second_day"),
         "explanation": lines,
     }
+    detail = f"推薦「{chosen['summary']}」"
+    if chosen["kind"] != "base":
+        detail += f"，因為在 {len(alternatives)} 個方案中總代價最低且不違反協商結果"
     return {
         "recommendation": recommendation,
         "landlord_drafts": drafts,
         "status": "awaiting_confirmation",
+        "trace": _step(
+            "recommend", "反思", detail + f"；並擬好 {len(drafts)} 則給房東的訊息草稿。"
+        ),
     }
 
 
@@ -515,12 +640,14 @@ def confirm_node(state: SchedulerState) -> dict:
     恢復時傳入其中一種：
       {"choice": "recommended" | "base" | "taxi" | "drop" | "reschedule" | "split_days"}
       {"updates": {listing_id: {欄位: 值}}}   ← 例如房東回覆了新時段，會重新規劃
+      {"landlord_reply": {"listing_id": ..., "text": "改三點半可以嗎？"}}  ← 看懂後重新規劃
       {"cancel": True}
     """
     plan = state["plan"]
     decision = interrupt(
         {
             "type": "confirm",
+            "notice": state.get("reply_notice") or None,
             "recommendation": state["recommendation"],
             "alternatives": [
                 {"kind": a["kind"], "summary": a["summary"], "total_ntd": a["cost"]["total_ntd"]}
@@ -535,7 +662,27 @@ def confirm_node(state: SchedulerState) -> dict:
         return {
             "user_decision": decision,
             "status": "cancelled",
+            "reply_notice": "",
+            "trace": _step("confirm", "人機協作", "你取消了這次規劃。"),
         }
+    understood = ""
+    if "landlord_reply" in decision:
+        reply = decision["landlord_reply"]
+        lid, text = reply.get("listing_id"), reply.get("text", "")
+        titles = {c["listing_id"]: _title(c) for c in state.get("candidates") or []}
+        fields = interpret_landlord_reply(text) if lid in titles else None
+        if fields is None:
+            notice = (
+                f"看不懂房東對「{titles.get(lid, lid)}」的回覆「{text}」，"
+                "請直接填寫約定的時間，或換個說法再試一次。"
+            )
+            return {
+                "user_decision": decision,
+                "reply_notice": notice,
+                "trace": _step("confirm", "感知", notice),
+            }
+        decision = {**decision, "updates": {lid: fields}}
+        understood = f"房東對「{titles[lid]}」的回覆「{text}」解讀為：{_describe_update(fields)}。"
     if "updates" in decision:
         replans = state.get("replan_count", 0) + 1
         if replans > MAX_REPLANS:
@@ -543,7 +690,12 @@ def confirm_node(state: SchedulerState) -> dict:
                 "user_decision": decision,
                 "replan_count": replans,
                 "status": "gave_up",
+                "reply_notice": "",
+                "trace": _step("confirm", "人機協作", "已重新規劃 3 次，交由你直接決定。"),
             }
+        notes = list(state.get("data_notes") or [])
+        if understood:
+            notes.append(understood)
         return {
             "user_decision": decision,
             "candidates": _merge_updates(state.get("candidates") or [], decision["updates"]),
@@ -551,12 +703,30 @@ def confirm_node(state: SchedulerState) -> dict:
             "protected": [],
             "negotiation_rounds": 0,
             "negotiation_outcome": "none",
+            "reply_notice": "",
+            "data_notes": notes,
+            "trace": _step("confirm", "人機協作", understood or "條件有更新，重新規劃。"),
         }
-    return {"user_decision": decision}
+    choice = decision.get("choice", "recommended")
+    shown = "推薦方案" if choice == "recommended" else f"「{KIND_NAMES.get(choice, choice)}」"
+    return {
+        "user_decision": decision,
+        "reply_notice": "",
+        "trace": _step("confirm", "人機協作", f"你採用了{shown}。"),
+    }
 
 
-def finalize_node(state: SchedulerState) -> dict:
-    """輸出最終行程表與行事曆檔。"""
+def _describe_update(fields: dict) -> str:
+    if fields.get("unavailable"):
+        return "當天不行"
+    if fields.get("appointment"):
+        return f"約在 {fields['appointment']}"
+    start, end = fields["window"]
+    return f"可看時段 {start}–{end}"
+
+
+def finalize_node(state: SchedulerState, memory: PreferenceMemory | None = None) -> dict:
+    """輸出最終行程表與行事曆檔，並記住使用者這次自己提供的偏好（長期記憶）。"""
     choice = state.get("user_decision", {}).get("choice", "recommended")
     plan, rec = state["plan"], state["recommendation"]
     if choice in ("recommended", rec["kind"]):
@@ -586,10 +756,19 @@ def finalize_node(state: SchedulerState) -> dict:
             )
     viewing_date = state.get("constraints", {}).get("date")
     ics = to_ics(itinerary, viewing_date) if viewing_date else ""
+    detail = f"產出行程表（{len(itinerary)} 站）" + ("與行事曆檔" if ics else "")
+    user_id = state.get("user_id")
+    if user_id:
+        defaulted = set(state.get("defaulted_fields") or [])
+        constraints = state.get("constraints") or {}
+        prefs = {k: v for k, v in constraints.items() if k not in defaulted}
+        (memory if memory is not None else get_preference_memory()).save(user_id, prefs)
+        detail += "，並記住你這次提供的偏好，下次不用再填"
     return {
         "itinerary": itinerary,
         "ics": ics,
         "status": "done",
+        "trace": _step("finalize", "行動", detail + "。"),
     }
 
 
@@ -638,6 +817,8 @@ def route_after_confirm(state: SchedulerState) -> str:
     status = state.get("status")
     if status in ("cancelled", "gave_up"):
         return "end"
+    if state.get("reply_notice"):  # 看不懂房東的回覆：再問一次
+        return "confirm"
     if "updates" in (state.get("user_decision") or {}):
         return "understand"
     return "finalize"

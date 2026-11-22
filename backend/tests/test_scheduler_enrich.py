@@ -65,7 +65,7 @@ def test_does_not_overwrite_values_given_by_user_or_other_agents():
     }
     state = {"candidates": [given]}
     out = enrich_node(state, repo)
-    assert out == {"data_notes": []}  # 資料齊全：不查資料庫，也不改動候選物件
+    assert out["data_notes"] == [] and "candidates" not in out  # 資料齊全：不查也不改
     assert state["candidates"][0] == given
     assert repo.lookups == []
 
@@ -78,7 +78,7 @@ def test_database_error_does_not_stop_planning():
 
 def test_no_database_configured_is_a_no_op():
     out = enrich_node({"candidates": [{"listing_id": "X"}]}, None)
-    assert out == {"data_notes": []}
+    assert out["data_notes"] == [] and "candidates" not in out
 
 
 def test_scheduler_plans_without_asking_when_database_knows_the_listing():
