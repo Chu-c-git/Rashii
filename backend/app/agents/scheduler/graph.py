@@ -1,13 +1,18 @@
-"""行程管家 Agent 的 LangGraph 圖（獨立於估價主圖，見 scheduler/state.py）。
+"""行程管家 Agent 的 LangGraph 圖（自己的 State，見 scheduler/state.py；之後由主圖當子圖接入）。
 
-    START → understand ─┬─ 缺資料 → ask_user（停下來問使用者）→ understand
+    START → enrich（地址轉座標、查資料庫）→ understand ─┬─ 缺資料 → ask_user（問使用者）→ enrich
                                             └─ plan ─┬─ 全部排得進 → recommend
                                                      └─ negotiate ─┬─ 財務精算反對 → plan
                                                                    ├─ 財務精算同意 → negotiate
                                                                    └─ 無需協商 → recommend
             recommend → confirm（停下來等使用者決定）─┬─ 選定方案 → finalize → END
-                                                     ├─ 改了條件 → understand（最多 3 次）
+                                                     ├─ 改了條件 → enrich → understand（最多 3 次）
                                                      └─ 取消／放棄 → END
+
+資料：
+  - enrich 透過 RentalRepository 查 Supabase（SUPABASE_URL／SUPABASE_KEY；留空則略過）
+  - enrich 用 Google Geocoding 把地址轉成座標；plan 的交通時間用 Google Routes API
+    （GOOGLE_MAPS_API_KEY；留空則交通時間用估算值、地址需改提供座標）
 
 協定：
   - plan 透過 MCP 呼叫全組共用的 rashii-tools server（MCP_URL；留空則在本機直接呼叫）
@@ -27,6 +32,7 @@ from app.agents.scheduler.finance_channel import FinanceReviewer
 from app.agents.scheduler.node import (
     ask_user_node,
     confirm_node,
+    enrich_node,
     finalize_node,
     negotiate_node,
     plan_node,
@@ -39,17 +45,23 @@ from app.agents.scheduler.node import (
 )
 from app.agents.scheduler.state import SchedulerState
 from app.agents.scheduler.tool_client import SchedulingTools
+from app.data.repository import RentalRepository
+from app.tools.maps import GoogleMapsClient
 
 
 def build_scheduler_graph(
     checkpointer=None,
     tools: SchedulingTools | None = None,
     finance: FinanceReviewer | None = None,
+    repo: RentalRepository | None = None,
+    maps: GoogleMapsClient | None = None,
 ):
     """建立行程管家的圖。
 
     checkpointer：interrupt() 需要它才能暫停與恢復；作為主圖的子圖時沿用主圖的 checkpointer。
     tools／finance：指定排程工具與協商對象（測試用）；None 時排程工具依 .env 設定選擇 MCP 或本機版。
+    repo：查物件資料用的資料庫（測試用）；None 時依 .env 設定連 Supabase，沒設定就略過。
+    maps：地址轉座標用的 Google Maps 客戶端（測試用）；None 時依 .env 的金鑰建立。
     """
     builder = StateGraph(SchedulerState)
 
@@ -59,6 +71,10 @@ def build_scheduler_graph(
     def negotiate(state: SchedulerState) -> dict:
         return negotiate_node(state, finance)
 
+    def enrich(state: SchedulerState) -> dict:
+        return enrich_node(state, repo, maps)
+
+    builder.add_node("enrich", enrich)
     builder.add_node("understand", understand_node)
     builder.add_node("ask_user", ask_user_node)
     builder.add_node("plan", plan)
@@ -67,9 +83,10 @@ def build_scheduler_graph(
     builder.add_node("confirm", confirm_node)
     builder.add_node("finalize", finalize_node)
 
-    builder.add_edge(START, "understand")
+    builder.add_edge(START, "enrich")
+    builder.add_edge("enrich", "understand")
     builder.add_conditional_edges("understand", route_after_understand, ["ask_user", "plan"])
-    builder.add_edge("ask_user", "understand")
+    builder.add_edge("ask_user", "enrich")
     builder.add_conditional_edges("plan", route_after_plan, ["recommend", "negotiate"])
     builder.add_conditional_edges(
         "negotiate", route_after_negotiate, ["plan", "negotiate", "recommend"]
@@ -78,7 +95,7 @@ def build_scheduler_graph(
     builder.add_conditional_edges(
         "confirm",
         route_after_confirm,
-        {"finalize": "finalize", "understand": "understand", "end": END},
+        {"finalize": "finalize", "understand": "enrich", "end": END},
     )
     builder.add_edge("finalize", END)
 

@@ -59,6 +59,7 @@ class TripRequest:
     allow_taxi: bool = True
     allow_split_days: bool = True  # 使用者是否能改天再來（例如這週只有週六有空就不行）
     tools: SchedulingTools | None = None  # 排程工具（MCP 或本機版），None 時用本機版
+    departure_time: str | None = None  # 出發時間（RFC 3339），查大眾運輸班次用；None 為查詢當下
 
 
 @dataclass
@@ -91,7 +92,8 @@ def _solve(req: TripRequest, visits: list[Visit], mode: TravelMode) -> ScheduleR
     """排一次路線。交通時間與排程都交給 SchedulingTools（MCP 或本機版）。"""
     tools = req.tools or LocalSchedulingTools()
     loc = _locations(req)
-    matrix = tools.travel_matrix(req.start, [loc[v.listing_id] for v in visits], mode)
+    stops = [loc[v.listing_id] for v in visits]
+    matrix = tools.travel_matrix(req.start, stops, mode, req.departure_time)
     return tools.solve_route(visits, matrix, req.start_minute, req.buffer)
 
 

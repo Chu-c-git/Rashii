@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     google_maps_api_key: str = ""
     cors_origins: list[str] = ["http://localhost:4000"]
     data_dir: str = "/data"
+    # Supabase：後端只做唯讀查詢，用 publishable（anon）key 即可，不要放進前端
+    supabase_url: str = ""
+    supabase_key: str = ""
     # 全組共用的 MCP server；留空時 Agent 在同一支程式內直接呼叫工具（單元測試、本機開發）
     mcp_url: str = ""  # 例：http://mcp:8100/mcp
 

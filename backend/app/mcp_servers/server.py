@@ -14,7 +14,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from app.tools.fares import taxi_fare as _taxi_fare
-from app.tools.maps import build_route_matrix
+from app.tools.maps import travel_matrix as _travel_matrix
 from app.tools.route_solver import Visit, solve_viewing_route
 from app.tools.schedule_cost import score_alternative as _score_alternative
 
@@ -32,14 +32,16 @@ def travel_matrix(
     start: list[float],
     stops: list[list[float]],
     mode: Literal["transit", "driving", "walking", "bicycling"] = "transit",
+    departure_time: str | None = None,
 ) -> dict:
-    """交通時間矩陣（分鐘）。
+    """交通時間矩陣（分鐘）。有設定 Google Maps 金鑰時用 Routes API，否則為估算值。
 
     start：出發地 [緯度, 經度]；stops：各物件 [緯度, 經度]。
+    departure_time：出發時間（RFC 3339，例如 "2026-11-28T13:00:00+08:00"），大眾運輸會依班次計算。
     回傳 {"minutes": 方陣}，節點 0 是出發地，1..n 依序是各物件。
     """
     points = [tuple(p) for p in stops]
-    return {"minutes": build_route_matrix(tuple(start), points, mode)}
+    return {"minutes": _travel_matrix(tuple(start), points, mode, departure_time)}
 
 
 @mcp.tool()

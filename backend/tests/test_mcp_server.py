@@ -16,6 +16,7 @@ from app.agents.scheduler.tool_client import (
 )
 from app.mcp_servers.server import mcp
 from app.tools.route_solver import Visit
+from tests.test_scheduler_graph import EmptyRepository
 
 START = (24.99, 121.54)
 NEAR = (25.00, 121.55)
@@ -64,7 +65,10 @@ def test_invalid_arguments_come_back_as_tool_error():
 def test_scheduler_plans_through_mcp_and_negotiates():
     """行程管家透過 MCP 排程，並與財務精算協商：同時段只能看一間時，保住成本最低的 A。"""
     graph = build_scheduler_graph(
-        InMemorySaver(), tools=MCPSchedulingTools(mcp), finance=LocalFinanceReviewer()
+        InMemorySaver(),
+        tools=MCPSchedulingTools(mcp),
+        finance=LocalFinanceReviewer(),
+        repo=EmptyRepository(),
     )
     config = {"configurable": {"thread_id": str(uuid.uuid4())}}
     near, mid = [25.00, 121.55], [24.995, 121.548]

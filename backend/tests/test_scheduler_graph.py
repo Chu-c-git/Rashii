@@ -18,9 +18,22 @@ MID = [24.995, 121.548]
 FAR = [25.03, 121.56]
 
 
+class EmptyRepository:
+    """沒有任何物件資料的資料庫：讓這些測試不連 Supabase、行為與沒有資料庫時相同。"""
+
+    def get_listing(self, listing_id):
+        return None
+
+    def area_median_rent(self, lat, lng, room_type):
+        return None
+
+
 def start_run(inputs):
     graph = build_scheduler_graph(
-        InMemorySaver(), tools=LocalSchedulingTools(), finance=LocalFinanceReviewer()
+        InMemorySaver(),
+        tools=LocalSchedulingTools(),
+        finance=LocalFinanceReviewer(),
+        repo=EmptyRepository(),
     )
     config = {"configurable": {"thread_id": str(uuid.uuid4())}}
     return graph, config, graph.invoke(inputs, config)

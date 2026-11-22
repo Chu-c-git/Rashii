@@ -14,6 +14,7 @@ class CandidateInput(TypedDict, total=False):
     listing_id: str
     title: str  # 物件名稱，擬訊息時使用
     location: list[float]  # [緯度, 經度]
+    address: str  # 地址；沒有座標時由 Agent 轉成座標
     room_type: str  # 套房／雅房／分租套房／整層住家，用來推估看房停留時間
     availability_text: str  # 房東說的可看時間（口語），例：「週六下午都可以」
     window: list[str]  # 已解析的可看時段 ["13:00", "18:00"]
@@ -26,6 +27,7 @@ class CandidateInput(TypedDict, total=False):
 
 class UserConstraints(TypedDict, total=False):
     start_location: list[float]  # 出發地 [緯度, 經度]（看完也回到這裡）
+    start_address: str  # 出發地地址；沒有座標時由 Agent 轉成座標
     date: str  # 看房日期 "2026-11-14"，產生行事曆檔用
     available_from: str  # 使用者當天可以開始看房的時間 "13:00"
     available_until: str  # 使用者當天最晚看到幾點 "18:00"
@@ -52,6 +54,9 @@ class SchedulerState(TypedDict, total=False):
     # --- 輸入 ---
     candidates: list[CandidateInput]
     constraints: UserConstraints
+
+    # --- 查資料庫補齊的內容（enrich）---
+    data_notes: list[str]  # 從資料庫補了哪些欄位、用了哪些區域統計，併入 assumptions 告知使用者
 
     # --- 檢查與推估（每次重新檢查時覆寫）---
     visits: list[dict]  # 給求解器的物件：listing_id, earliest, latest, duration, priority, location

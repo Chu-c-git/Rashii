@@ -1,7 +1,8 @@
 """5. 行程管家 Agent 的各個節點（報告表 8、圖 9）。
 
 流程（見 graph.py）：
-  understand → (缺資料) ask_user → understand
+  enrich（地址轉座標、查資料庫補齊位置、房型、租金）→ understand
+         → (缺資料) ask_user → enrich（使用者補的地址也會換算）
              → plan → (排不進) negotiate ⇄ plan（與財務精算協商）
                     → recommend → confirm → finalize
                                         → (使用者改條件) understand（重新規劃，最多 3 次）
@@ -28,6 +29,8 @@ from app.agents.scheduler.finance_channel import FinanceReviewer, get_finance_re
 from app.agents.scheduler.state import AgentMessage, CandidateInput, SchedulerState
 from app.agents.scheduler.time_parser import parse_availability, parse_with_llm
 from app.agents.scheduler.tool_client import SchedulingTools, get_scheduling_tools
+from app.data.repository import RentalRepository, RepositoryError, get_rental_repository
+from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
 from app.tools.route_solver import Visit, hhmm_to_minute, minute_to_hhmm
 from app.tools.schedule_cost import DEFAULT_HOURLY_WAGE_NTD
 
@@ -37,7 +40,14 @@ APPOINTMENT_TOLERANCE_MINUTES = 5  # 已約定時間容許晚到的分鐘數
 SUGGESTION_STEP_MINUTES = 5  # 給房東的建議時間取整到 5 分鐘
 
 # 看房停留時間（分鐘），依房型推估；假設值，會寫進 assumptions 告知使用者
-DURATION_BY_ROOM_TYPE = {"套房": 15, "雅房": 15, "分租套房": 15, "整層住家": 30, "整層": 30}
+DURATION_BY_ROOM_TYPE = {
+    "套房": 15,
+    "獨立套房": 15,
+    "雅房": 15,
+    "分租套房": 15,
+    "整層住家": 30,
+    "整層": 30,
+}
 DEFAULT_DURATION = 20
 
 # 物件優先度：越高越不會被剔除
@@ -76,6 +86,15 @@ def _priority(candidate: CandidateInput) -> tuple[int, str]:
     return PRIORITY_NORMAL, "一般"
 
 
+def _departure_time(constraints: dict) -> str | None:
+    """看房當天的出發時間（台北時間，RFC 3339），讓大眾運輸依實際班次估算；沒給日期回傳 None。"""
+    day = constraints.get("date")
+    if not day:
+        return None
+    start = minute_to_hhmm(hhmm_to_minute(constraints["available_from"]))
+    return f"{day}T{start}:00+08:00"
+
+
 def _merge_updates(candidates: list[CandidateInput], updates: dict) -> list[CandidateInput]:
     """把使用者補充的欄位合併進候選物件：updates = {listing_id: {欄位: 值}}。"""
     merged = []
@@ -95,10 +114,120 @@ def _dropped_ids(alternative: dict) -> list[str]:
 # ---------- 節點 ----------
 
 
+def _needs_lookup(candidate: CandidateInput) -> bool:
+    wanted = ("location", "room_type", "asking_rent_ntd", "estimated_rent_ntd")
+    return any(not candidate.get(field) for field in wanted)
+
+
+def _geocode(maps: GoogleMapsClient | None, address: str, label: str, notes: list[str]):
+    """地址轉座標；查不到或查詢失敗回傳 None（之後由 understand 問使用者）。"""
+    if maps is None:
+        notes.append(f"目前沒有設定地圖服務，無法換算{label}的地址「{address}」，請改提供座標。")
+        return None
+    try:
+        point = maps.geocode(address)
+    except MapsError:
+        notes.append(f"地圖服務暫時無法查詢{label}的地址「{address}」。")
+        return None
+    if point is None:
+        notes.append(f"找不到{label}的地址「{address}」，請確認地址是否正確。")
+        return None
+    notes.append(f"{label}的位置由地址「{address}」換算。")
+    return [point[0], point[1]]
+
+
+def _lookup_listing(
+    repo: RentalRepository, candidate: CandidateInput, notes: list[str]
+) -> CandidateInput:
+    """從 591 物件資料與區域租金統計補齊欄位；已提供的值一律不覆寫。"""
+    title = _title(candidate)
+    updated = dict(candidate)
+    try:
+        info = repo.get_listing(candidate["listing_id"])
+        filled = []
+        if info:
+            if not updated.get("location") and info.get("lat") is not None:
+                updated["location"] = [info["lat"], info["lng"]]
+                filled.append("位置")
+            if not updated.get("room_type") and info.get("room_type"):
+                updated["room_type"] = info["room_type"]
+                filled.append(f"房型（{info['room_type']}）")
+            if not updated.get("asking_rent_ntd") and info.get("rent_twd_per_month"):
+                updated["asking_rent_ntd"] = round(info["rent_twd_per_month"])
+                filled.append(f"開價（{updated['asking_rent_ntd']:,} 元/月）")
+            if filled:
+                notes.append(f"「{title}」的{'、'.join(filled)}取自 591 物件資料。")
+            if info.get("status") and info["status"] != "active":
+                status = info["status"]
+                notes.append(f"「{title}」在 591 的最新狀態為「{status}」，可能已下架。")
+        if (
+            not updated.get("estimated_rent_ntd")
+            and updated.get("location")
+            and updated.get("room_type")
+        ):
+            lat, lng = updated["location"]
+            area = repo.area_median_rent(lat, lng, updated["room_type"])
+            if area:
+                updated["estimated_rent_ntd"] = round(area["median_rent_twd_per_month"])
+                unit = "所在六角網格" if area["level"] == "h3" else "所在里"
+                notes.append(
+                    f"「{title}」尚無市場分析估價，暫以{unit}{area['month'][:7]}"
+                    f"同房型租金中位數 {updated['estimated_rent_ntd']:,} 元/月"
+                    f"（{area['n']} 筆）判斷是否划算。"
+                )
+    except RepositoryError:
+        notes.append(f"資料庫暫時無法查詢「{title}」，改用你提供的資料。")
+    return updated
+
+
+def enrich_node(
+    state: SchedulerState,
+    repo: RentalRepository | None = None,
+    maps: GoogleMapsClient | None = None,
+) -> dict:
+    """感知：先自己補齊資料，補不到的才交給 understand 問使用者。
+
+    - 出發地與物件只有地址時：用 Google Geocoding 換算座標
+    - 物件的位置、房型、開價：rental591 的物件資料（listing_id 為 591 物件編號）
+    - 還沒有市場分析估價時：用所在六角網格（樣本不足時退到所在里）同房型的近期租金中位數暫代
+    使用者或其他 Agent 已提供的欄位一律不覆寫。使用者補資料或改條件後會再執行一次。
+    """
+    repo = repo if repo is not None else get_rental_repository()
+    maps = maps if maps is not None else get_maps_client()
+    notes: list[str] = []
+    result: dict = {}
+
+    constraints = state.get("constraints") or {}
+    if not constraints.get("start_location") and constraints.get("start_address"):
+        point = _geocode(maps, constraints["start_address"], "出發地", notes)
+        if point:
+            result["constraints"] = {**constraints, "start_location": point}
+
+    candidates = state.get("candidates") or []
+    enriched: list[CandidateInput] = []
+    changed = False
+    for candidate in candidates:
+        updated = candidate
+        if repo is not None and _needs_lookup(updated):
+            updated = _lookup_listing(repo, updated, notes)
+        if not updated.get("location") and updated.get("address"):
+            point = _geocode(maps, updated["address"], f"「{_title(updated)}」", notes)
+            if point:
+                updated = {**updated, "location": point}
+        changed = changed or updated is not candidate
+        enriched.append(updated)
+    if changed:
+        result["candidates"] = enriched
+
+    previous = state.get("data_notes") or []
+    result["data_notes"] = previous + [n for n in notes if n not in previous]
+    return result
+
+
 def understand_node(state: SchedulerState) -> dict:
     """感知與檢查：解析時段、推估缺漏欄位、判斷模式 A/B；無法推估的才列成問題。"""
     constraints = dict(state.get("constraints") or {})
-    assumptions: list[str] = []
+    assumptions: list[str] = list(state.get("data_notes") or [])
     questions: list[str] = []
 
     if not constraints.get("start_location"):
@@ -231,6 +360,7 @@ def plan_node(state: SchedulerState, tools: SchedulingTools | None = None) -> di
         allow_taxi=constraints["allow_taxi"],
         allow_split_days=constraints["allow_split_days"],
         tools=tools or get_scheduling_tools(),
+        departure_time=_departure_time(constraints),
     )
     plan = plan_trip(req)
     return {

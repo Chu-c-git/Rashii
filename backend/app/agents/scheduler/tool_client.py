@@ -13,15 +13,19 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
 from app.config import get_settings
-from app.tools.maps import LatLng, TravelMode, build_route_matrix
+from app.tools.maps import LatLng, TravelMode, travel_matrix
 from app.tools.route_solver import ScheduleResult, Visit, solve_viewing_route
 
 
 class SchedulingTools(Protocol):
     def travel_matrix(
-        self, start: LatLng, stops: list[LatLng], mode: TravelMode
+        self,
+        start: LatLng,
+        stops: list[LatLng],
+        mode: TravelMode,
+        departure_time: str | None = None,
     ) -> list[list[int]]:
-        """交通時間方陣（分鐘），節點 0 是出發地。"""
+        """交通時間方陣（分鐘），節點 0 是出發地。departure_time：出發時間（RFC 3339）。"""
 
     def solve_route(
         self, visits: list[Visit], travel_minutes: list[list[int]], start_minute: int, buffer: int
@@ -30,8 +34,8 @@ class SchedulingTools(Protocol):
 
 
 class LocalSchedulingTools:
-    def travel_matrix(self, start, stops, mode):
-        return build_route_matrix(start, stops, mode)
+    def travel_matrix(self, start, stops, mode, departure_time=None):
+        return travel_matrix(start, stops, mode, departure_time)
 
     def solve_route(self, visits, travel_minutes, start_minute, buffer):
         return solve_viewing_route(visits, travel_minutes, start_minute, buffer)
@@ -86,11 +90,11 @@ class MCPSchedulingTools:
     def call(self, name: str, arguments: dict) -> Any:
         return run_sync(self._call(name, arguments))
 
-    def travel_matrix(self, start, stops, mode):
-        data = self.call(
-            "travel_matrix",
-            {"start": list(start), "stops": [list(s) for s in stops], "mode": mode},
-        )
+    def travel_matrix(self, start, stops, mode, departure_time=None):
+        arguments = {"start": list(start), "stops": [list(s) for s in stops], "mode": mode}
+        if departure_time:
+            arguments["departure_time"] = departure_time
+        data = self.call("travel_matrix", arguments)
         return data["minutes"]
 
     def solve_route(self, visits, travel_minutes, start_minute, buffer):

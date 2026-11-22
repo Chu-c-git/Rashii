@@ -15,6 +15,7 @@ dependencies = [
     "langsmith>=0.3",
     "ortools>=9.12",
     "mcp>=2",
+    "h3>=4.5.1",
 ]
 
 [dependency-groups]

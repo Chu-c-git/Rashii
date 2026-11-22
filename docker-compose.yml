@@ -5,8 +5,6 @@ services:
     container_name: rashii-backend
     build: ./backend
     env_file: .env
-    environment:
-      MCP_URL: http://mcp:8100/mcp
     volumes:
       # 掛載原始碼以支援熱重載；venv 放在映像內的 /opt/venv，不會被覆蓋
       - ./backend:/app
@@ -14,10 +12,9 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 6001 --reload
     ports:
       - "6001:6001"
-    depends_on:
-      - mcp
 
-  # 全組共用的 MCP server（rashii-tools）：所有 Agent 透過它使用計算工具
+  # 全組共用的 MCP server（rashii-tools）。目前各 Agent 先直接呼叫工具（.env 的 MCP_URL 留空）；
+  # 要改走 MCP 時，在 .env 設 MCP_URL=http://mcp:8100/mcp
   mcp:
     container_name: rashii-mcp
     build: ./backend
