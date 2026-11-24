@@ -9,14 +9,38 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }} # service_role key，繞過 RLS
     steps:
+      - name: Diagnose SUPABASE_URL (不洩漏 secret 值)
+        run: |
+          # 只印結構資訊，不印出 URL 本身
+          echo "URL length: ${#SUPABASE_URL}"
+          case "$SUPABASE_URL" in
+            https://*) echo "scheme: ok (https://)";;
+            http://*)  echo "scheme: http:// (應改成 https://)";;
+            *)         echo "scheme: MISSING（缺 https://，這就是 could not resolve host 的主因）";;
+          esac
+          case "$SUPABASE_URL" in
+            *supabase.co) echo "ends with: supabase.co (ok)";;
+            *supabase.co/) echo "ends with: 多了結尾斜線 /（請移除）";;
+            *) echo "ends with: 非 supabase.co（可能貼錯值，例如把 key 貼進 URL）";;
+          esac
+          # 偵測隱藏的換行 / CR / 空白（貼上時最常見）
+          clean=$(printf '%s' "$SUPABASE_URL" | tr -d '\r\n ')
+          if [ "${#clean}" -ne "${#SUPABASE_URL}" ]; then
+            echo "whitespace: 偵測到換行/CR/空白（長度 ${#SUPABASE_URL} → 清理後 ${#clean}，請重貼）"
+          else
+            echo "whitespace: none (ok)"
+          fi
+          echo "KEY length: ${#SUPABASE_KEY}  (service_role key 通常 > 180；若為 0 代表 secret 沒設到)"
+
       - name: Write heartbeat row
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: |
           # 寫入一筆心跳（pinged_at 由 DB 預設 now() 填入）
-          curl --fail --silent --show-error \
+          # --fail-with-body：失敗時仍把 PostgREST 的錯誤訊息印出來
+          curl --fail-with-body --silent --show-error \
             -X POST "$SUPABASE_URL/rest/v1/keepalive" \
             -H "apikey: $SUPABASE_KEY" \
             -H "Authorization: Bearer $SUPABASE_KEY" \
@@ -25,13 +49,10 @@ jobs:
             --data '{"source": "github-actions-keepalive"}'
 
       - name: Prune heartbeats older than 30 days
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: |
           # 刪除 30 天前的舊心跳，避免 table 無限長大
           cutoff=$(date -u -d '30 days ago' '+%Y-%m-%dT%H:%M:%SZ')
-          curl --fail --silent --show-error \
+          curl --fail-with-body --silent --show-error \
             -X DELETE "$SUPABASE_URL/rest/v1/keepalive?pinged_at=lt.$cutoff" \
             -H "apikey: $SUPABASE_KEY" \
             -H "Authorization: Bearer $SUPABASE_KEY" \
