@@ -40,7 +40,9 @@ jobs:
         run: |
           # 寫入一筆心跳（pinged_at 由 DB 預設 now() 填入）
           # --fail-with-body：失敗時仍把 PostgREST 的錯誤訊息印出來
-          base="${SUPABASE_URL%/}" # 去掉結尾斜線，避免組出 //rest/v1（PGRST125）
+          # 只取 scheme://host，丟掉任何多餘路徑/結尾斜線（避免 PGRST125）
+          host="${SUPABASE_URL#*://}"; host="${host%%/*}"
+          base="https://$host"
           curl --fail-with-body --silent --show-error \
             -X POST "$base/rest/v1/keepalive" \
             -H "apikey: $SUPABASE_KEY" \
@@ -53,7 +55,9 @@ jobs:
         run: |
           # 刪除 30 天前的舊心跳，避免 table 無限長大
           cutoff=$(date -u -d '30 days ago' '+%Y-%m-%dT%H:%M:%SZ')
-          base="${SUPABASE_URL%/}" # 去掉結尾斜線，避免組出 //rest/v1（PGRST125）
+          # 只取 scheme://host，丟掉任何多餘路徑/結尾斜線（避免 PGRST125）
+          host="${SUPABASE_URL#*://}"; host="${host%%/*}"
+          base="https://$host"
           curl --fail-with-body --silent --show-error \
             -X DELETE "$base/rest/v1/keepalive?pinged_at=lt.$cutoff" \
             -H "apikey: $SUPABASE_KEY" \
