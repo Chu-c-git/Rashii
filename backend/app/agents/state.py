@@ -10,15 +10,23 @@ TODO(練習 1)：和組員一起把下面標 TODO 的模型補完。
     累積型欄位可用 Annotated[list[str], operator.add] 作為 reducer
 """
 
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, TypeVar
 
 from pydantic import BaseModel, Field
 
+T = TypeVar("T")
 
-class FieldEvidence(BaseModel):
-    """單一特徵欄位：值 + 信心分數 + 來源照片（報告表 4 的要求）。"""
+BuildingType = Literal["公寓", "電梯大樓", "透天", "套房大樓"]
+RenovationLevel = Literal["老舊", "一般", "新裝潢"]
 
-    value: str | float | int | bool | None = None
+
+class FieldEvidence[T](BaseModel):
+    """
+    單一特徵欄位：值 + 信心分數 + 來源照片（報告表 4 的要求）。
+    T 為 value 的型別，例如 FieldEvidence[float]（坪數）、FieldEvidence[bool]（是否有電梯）。
+    """
+
+    value: T | None = None
     confidence: float = Field(0.0, ge=0.0, le=1.0)
     source_photos: list[int] = Field(default_factory=list, description="對應 photos 的索引")
 
@@ -26,13 +34,24 @@ class FieldEvidence(BaseModel):
 class PropertyFeatures(BaseModel):
     """空間鑑識 Agent 的輸出。已放幾個範例欄位，請依估價需要擴充。"""
 
-    building_type: FieldEvidence = Field(
-        default_factory=FieldEvidence, description="公寓/電梯大樓/透天"
+    building_type: FieldEvidence[BuildingType] = Field(
+        default_factory=FieldEvidence[BuildingType],
+        description="建物型態；從外觀、樓梯間、電梯判斷",
     )
-    renovation_level: FieldEvidence = Field(
-        default_factory=FieldEvidence, description="屋況/裝潢等級"
+    area_ping: FieldEvidence[float] = Field(
+        default_factory=FieldEvidence[float],
+        description="室內坪數（坪）；以門、床、磁磚等已知尺寸物品推估",
     )
-    # TODO(練習 1)：坪數、房型、樓層、屋齡推估、採光、是否有電梯、推測位置 ...
+    renovation_level: FieldEvidence[RenovationLevel] = Field(
+        default_factory=FieldEvidence[RenovationLevel], description="屋況/裝潢等級"
+    )
+    housing_floor: FieldEvidence[int] = Field(
+        default_factory=FieldEvidence[int], description="所在樓層(單位: 樓，地下室用負數)"
+    )
+    has_elevator: FieldEvidence[bool] = Field(
+        default_factory=FieldEvidence[bool], description="是否有電梯"
+    )
+    warnings: list[str] = Field(default_factory=list, description="錯誤與警告訊息")
 
 
 class Comparable(BaseModel):
