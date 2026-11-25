@@ -9,15 +9,19 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }} # service_role key，繞過 RLS
     steps:
       - name: Write heartbeat row
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: |
           # 寫入一筆心跳（pinged_at 由 DB 預設 now() 填入）
-          curl --fail --silent --show-error \
-            -X POST "$SUPABASE_URL/rest/v1/keepalive" \
+          # --fail-with-body：失敗時仍把 PostgREST 的錯誤訊息印出來
+          # 只取 scheme://host，丟掉任何多餘路徑/結尾斜線（避免 PGRST125）
+          host="${SUPABASE_URL#*://}"; host="${host%%/*}"
+          base="https://$host"
+          curl --fail-with-body --silent --show-error \
+            -X POST "$base/rest/v1/keepalive" \
             -H "apikey: $SUPABASE_KEY" \
             -H "Authorization: Bearer $SUPABASE_KEY" \
             -H "Content-Type: application/json" \
@@ -25,14 +29,14 @@ jobs:
             --data '{"source": "github-actions-keepalive"}'
 
       - name: Prune heartbeats older than 30 days
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: |
           # 刪除 30 天前的舊心跳，避免 table 無限長大
           cutoff=$(date -u -d '30 days ago' '+%Y-%m-%dT%H:%M:%SZ')
-          curl --fail --silent --show-error \
-            -X DELETE "$SUPABASE_URL/rest/v1/keepalive?pinged_at=lt.$cutoff" \
+          # 只取 scheme://host，丟掉任何多餘路徑/結尾斜線（避免 PGRST125）
+          host="${SUPABASE_URL#*://}"; host="${host%%/*}"
+          base="https://$host"
+          curl --fail-with-body --silent --show-error \
+            -X DELETE "$base/rest/v1/keepalive?pinged_at=lt.$cutoff" \
             -H "apikey: $SUPABASE_KEY" \
             -H "Authorization: Bearer $SUPABASE_KEY" \
             -H "Prefer: return=minimal"
