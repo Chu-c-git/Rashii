@@ -10,7 +10,9 @@ TODO(練習 1)：和組員一起把下面標 TODO 的模型補完。
     累積型欄位可用 Annotated[list[str], operator.add] 作為 reducer
 """
 
-from typing import Literal, TypedDict
+import operator
+from datetime import date
+from typing import Annotated, Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
@@ -36,17 +38,46 @@ class PropertyFeatures(BaseModel):
 
 
 class Comparable(BaseModel):
-    """市場分析 Agent 找到的單筆比較案例。"""
+    """市場分析 Agent 找到的單筆比較案例。
 
-    # TODO(練習 1)：來源（實價登錄/591）、租金、坪數、距離、成交/刊登日期、與本物件的差異調整 ...
-    pass
+    【提案中，待市場分析負責人確認】Critic 用這些欄位檢查「比較案例品質」：
+    距離、時間、屋齡差距是否過大，以及差異調整是否有說明。
+    """
+
+    id: str = Field(description="案例識別碼，RentEstimate.cited_comparables 以此引用")
+    source: Literal["實價登錄", "591"]
+    rent: int = Field(description="原始租金（元/月）")
+    area_ping: float | None = Field(None, description="坪數（坪）")
+    distance_m: float | None = Field(None, description="與本物件距離（公尺）")
+    deal_date: date | None = Field(None, description="成交日期（實價登錄）或刊登日期（591）")
+    building_age_years: float | None = Field(None, description="屋齡（年）")
+    floor: int | None = Field(None, description="樓層")
+    room_type: str | None = Field(None, description="房型，例如套房/雅房/2房")
+    adjusted_rent: int | None = Field(None, description="依特徵差異調整後的租金（元/月）")
+    adjustment_notes: list[str] = Field(
+        default_factory=list, description="調整理由，例如「屋齡較新 +5%」"
+    )
 
 
 class RentEstimate(BaseModel):
-    """市場分析 Agent 的估價結果。"""
+    """市場分析 Agent 的估價結果。
 
-    # TODO(練習 1)：區間下限/上限、點估計、信心、推理依據（引用哪些特徵與案例）...
-    pass
+    【提案中，待市場分析負責人確認】Critic 用這些欄位檢查：
+    推理依據是否引用真實存在的特徵與案例、區間寬度與信心是否一致。
+    """
+
+    low: int = Field(description="區間下限（元/月）")
+    high: int = Field(description="區間上限（元/月）")
+    point: int = Field(description="點估計（元/月）")
+    confidence: float = Field(0.0, ge=0.0, le=1.0)
+    cited_features: list[str] = Field(
+        default_factory=list, description="引用的 PropertyFeatures 欄位名稱"
+    )
+    cited_comparables: list[str] = Field(default_factory=list, description="引用的 Comparable.id")
+    reasoning: str = Field("", description="推理依據的文字說明")
+    insufficient_sample: bool = Field(
+        False, description="條件放寬到上限仍樣本不足時為 True，此時不應硬給估價"
+    )
 
 
 CriticVerdict = Literal["approve", "redo_features", "redo_market"]
@@ -62,10 +93,17 @@ class RentState(TypedDict, total=False):
     # --- 空間鑑識 Agent ---
     features: PropertyFeatures | None
 
-    # --- 市場分析 Agent ---
-    # TODO(練習 1)：comparables、estimate、query_log（放寬了哪些條件與理由）
+    # --- 市場分析 Agent（提案中，待市場分析負責人確認）---
+    comparables: list[Comparable]
+    estimate: RentEstimate | None
+    # 放寬了哪些條件與理由；每輪累積，方便事後追查
+    query_log: Annotated[list[str], operator.add]
 
     # --- 決策審查 Agent（Critic）---
     critic_verdict: CriticVerdict | None
+    # 本輪要修正的具體指示（覆寫）：被退回的 Agent 只需處理這一輪的問題
     critic_notes: list[str]
+    # 每輪審查紀錄（累積）：用於最終報告的「審查紀錄」與判斷是否有改善
+    critic_history: Annotated[list[str], operator.add]
+    # 已退回次數，達 MAX_REVISIONS 時停止迴圈
     revision_count: int
