@@ -10,11 +10,9 @@ TODO(練習 1)：和組員一起把下面標 TODO 的模型補完。
     累積型欄位可用 Annotated[list[str], operator.add] 作為 reducer
 """
 
-from typing import Literal, TypedDict, TypeVar
+from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field
-
-T = TypeVar("T")
 
 BuildingType = Literal["公寓", "電梯大樓", "透天", "套房大樓"]
 RenovationLevel = Literal["老舊", "一般", "新裝潢"]
