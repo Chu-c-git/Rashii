@@ -1,7 +1,15 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "rashii": "./app/agents/graph.py:graph"
+    "rashii": "./app/agents/supervisor/graph.py:graph",
+    "estimate": "./app/agents/graph.py:graph",
+    "0_dispatcher": "./app/agents/dev_graphs.py:dispatcher_graph",
+    "1_spatial": "./app/agents/dev_graphs.py:spatial_graph",
+    "2_market": "./app/agents/dev_graphs.py:market_graph",
+    "3_critic": "./app/agents/dev_graphs.py:critic_graph",
+    "4_scheduler": "./app/agents/dev_graphs.py:scheduler_graph",
+    "5_finance": "./app/agents/dev_graphs.py:finance_graph",
+    "6_reporter": "./app/agents/dev_graphs.py:reporter_graph"
   },
   "env": "../.env",
   "python_version": "3.12"

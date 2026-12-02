@@ -1,0 +1,123 @@
+"""0. 任務分派 Agent：整理兩種入口的輸入，決定這次要派哪些任務（規劃書表 4）。
+
+    入口 A：591 網址 → listing_extractor 擷取；照片抓不到就請使用者上傳
+    入口 B：照片 + 地址 + 開價 → 直接整理成 Listing
+
+TODO：
+  - 用 LLM 判斷使用者文字是一般聊天還是要分析；一般聊天直接回覆、不分派任務
+  - 依使用者目標只排部分任務（例如只問租金是否合理就不排行程）
+  - 591 擷取完成後，把 data_conflicts 交給 Critic 與報告彙整
+"""
+
+import json
+
+from langchain_core.messages import HumanMessage
+from langgraph.types import interrupt
+
+from app.agents.state import Listing, SupervisorState, TaskName
+from app.tools.listing_extractor import extract_591, parse_591_id
+from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
+
+# A2A 文字 Part 以 JSON 傳入時，接受的欄位
+INPUT_KEYS = (
+    "listing_url",
+    "photos",
+    "address",
+    "asking_rent_ntd",
+    "user_text",
+    "schedule_request",
+    "user_profile",
+)
+
+
+def read_a2a_input(state: SupervisorState) -> dict:
+    """A2A 入口：最後一則使用者訊息若是 JSON 物件，取出其中的輸入欄位；否則當作使用者文字。"""
+    messages = state.get("messages") or []
+    if not messages or not isinstance(messages[-1], HumanMessage):
+        return {}
+    content = messages[-1].content
+    if not isinstance(content, str):
+        return {}
+    try:
+        data = json.loads(content)
+    except json.JSONDecodeError:
+        return {"user_text": content}
+    if not isinstance(data, dict):
+        return {"user_text": content}
+    return {k: data[k] for k in INPUT_KEYS if k in data}
+
+
+def plan_tasks(has_photos: bool, wants_schedule: bool) -> list[TaskName]:
+    """決定要執行的任務：有照片才估價；財務一律算；有看房需求才排行程。"""
+    plan: list[TaskName] = []
+    if has_photos:
+        plan.append("estimate")
+    plan.append("finance")
+    if wants_schedule:
+        plan.append("scheduler")
+    return plan
+
+
+def geocode_address(maps: GoogleMapsClient | None, address: str | None) -> list[float] | None:
+    """地址轉座標；沒有地圖服務或查不到時回傳 None（交給後續 Agent 判斷）。"""
+    if maps is None or not address:
+        return None
+    try:
+        point = maps.geocode(address)
+    except MapsError:
+        return None
+    return [point[0], point[1]] if point else None
+
+
+def dispatcher_node(state: SupervisorState, maps: GoogleMapsClient | None = None) -> dict:
+    """整理輸入 → 必要時請使用者補資料 → 定位 → 決定任務。"""
+    inputs = {k: state.get(k) for k in INPUT_KEYS if state.get(k) is not None}
+    inputs.update(read_a2a_input(state))
+
+    listing: Listing | None = None
+    conflicts: list[str] = []
+    ask_reason: str | None = None
+
+    url = inputs.get("listing_url")
+    if url:
+        if parse_591_id(url) is None:
+            ask_reason = "目前只支援 591 網址，請改上傳照片並提供地址與開價。"
+        else:
+            try:
+                extracted = extract_591(url)
+            except NotImplementedError:
+                ask_reason = "591 網址擷取尚未支援，請改上傳物件照片，並提供地址與開價。"
+            else:
+                listing = extracted.listing
+                conflicts = extracted.conflicts
+                if extracted.photos and not inputs.get("photos"):
+                    inputs["photos"] = extracted.photos
+
+    if not inputs.get("photos"):
+        ask_reason = ask_reason or "需要物件照片才能估價，請上傳照片。"
+        answer = interrupt(
+            {
+                "type": "need_input",
+                "reason": ask_reason,
+                "fields": ["photos", "address", "asking_rent_ntd"],
+            }
+        )
+        if isinstance(answer, dict):
+            inputs.update(
+                {k: answer[k] for k in ("photos", "address", "asking_rent_ntd") if k in answer}
+            )
+
+    if listing is None:
+        listing = Listing(
+            source="user", rent_ntd=inputs.get("asking_rent_ntd"), address=inputs.get("address")
+        )
+
+    location = geocode_address(maps if maps is not None else get_maps_client(), listing.address)
+
+    return {
+        **inputs,
+        "listing": listing,
+        "location": location,
+        "data_conflicts": conflicts,
+        "task_plan": plan_tasks(bool(inputs.get("photos")), bool(inputs.get("schedule_request"))),
+    }
