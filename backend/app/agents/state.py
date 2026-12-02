@@ -99,7 +99,9 @@ class RentEstimate(BaseModel):
     )
 
 
-CriticVerdict = Literal["approve", "redo_features", "redo_market"]
+# approve：通過；redo_*：退回對應 Agent；
+# escalate：無法再靠重估改善（達上限、沒有改善、樣本不足），以低信心輸出並交給使用者判斷
+CriticVerdict = Literal["approve", "redo_features", "redo_market", "escalate"]
 
 
 class RentState(TypedDict, total=False):
@@ -126,6 +128,8 @@ class RentState(TypedDict, total=False):
     critic_history: Annotated[list[str], operator.add]
     # 已退回次數，達 MAX_REVISIONS 時停止迴圈
     revision_count: int
+    # 上一輪找到的問題數，用來判斷「重估是否有改善」
+    critic_issue_count: int | None
 
 
 # ======================================================================

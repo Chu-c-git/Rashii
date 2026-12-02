@@ -14,29 +14,27 @@ def market_node(state: RentState) -> dict:
       - 放寬到上限仍不足 → 標示「樣本不足」，不勉強估價
       - 被 Critic 退回時依 critic_notes 調整（例如排除屋齡差距過大的案例）
     """
+    # (id, 來源, 租金, 坪數, 距離 m, 日期, 屋齡, 調整後租金, 調整理由)
+    rows = [
+        ("mock-1", "實價登錄", 15000, 10.0, 320.0, date(2026, 6, 1), 25.0, 15500, "裝潢較新 +3%"),
+        ("mock-2", "591", 16500, 11.0, 450.0, date(2026, 9, 15), 18.0, 16000, "刊登價 -3%"),
+        ("mock-3", "實價登錄", 15800, 10.5, 380.0, date(2026, 3, 20), 22.0, 15800, "條件相近"),
+        ("mock-4", "實價登錄", 14800, 9.5, 480.0, date(2025, 12, 5), 30.0, 15400, "坪數較小 +4%"),
+        ("mock-5", "591", 17000, 12.0, 410.0, date(2026, 10, 2), 15.0, 16200, "刊登價 -5%"),
+    ]
     comparables = [
         Comparable(
-            id="mock-1",
-            source="實價登錄",
-            rent=15000,
-            area_ping=10.0,
-            distance_m=320.0,
-            deal_date=date(2026, 6, 1),
-            building_age_years=25.0,
-            adjusted_rent=15500,
-            adjustment_notes=["裝潢較新 +3%"],
-        ),
-        Comparable(
-            id="mock-2",
-            source="591",
-            rent=16500,
-            area_ping=11.0,
-            distance_m=450.0,
-            deal_date=date(2026, 9, 15),
-            building_age_years=18.0,
-            adjusted_rent=16000,
-            adjustment_notes=["刊登價高於成交價 -3%"],
-        ),
+            id=cid,
+            source=source,
+            rent=rent,
+            area_ping=area,
+            distance_m=dist,
+            deal_date=deal_date,
+            building_age_years=age,
+            adjusted_rent=adjusted,
+            adjustment_notes=[note],
+        )
+        for cid, source, rent, area, dist, deal_date, age, adjusted, note in rows
     ]
     estimate = RentEstimate(
         low=14500,
@@ -45,7 +43,7 @@ def market_node(state: RentState) -> dict:
         confidence=0.6,
         cited_features=["building_type", "renovation_level"],
         cited_comparables=[c.id for c in comparables],
-        reasoning="（mock）以兩筆鄰近案例調整後租金平均推估",
+        reasoning="（mock）以五筆鄰近案例調整後租金推估",
     )
     return {
         "comparables": comparables,
