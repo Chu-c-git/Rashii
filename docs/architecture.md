@@ -38,6 +38,8 @@
 | 短期記憶 | checkpointer（MemorySaver → PostgresSaver） |
 | 長期記憶（偏好、反思紀錄） | LangGraph Store |
 | 試算不由 LLM 心算 | `tools/` 純函式 + 單元測試 |
+| 七個 Agent 串接（分派 → 估價 → 財務 ∥ 行程 → 報告彙整） | `agents/supervisor/graph.py` 總控主圖；中間五個 Agent 以子圖或轉接節點接入，不改其程式 |
+| A2A、MCP | A2A 只用在最外層（`langgraph.json` 的 `rashii`）；系統內部直接呼叫；工具統一註冊在單一 MCP server `rashii-tools` |
 
 ## 已知風險
 

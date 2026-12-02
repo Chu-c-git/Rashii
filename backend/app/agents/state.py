@@ -14,6 +14,8 @@ import operator
 from datetime import date
 from typing import Annotated, Literal, TypedDict
 
+from langchain_core.messages import AnyMessage
+from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
 
 BuildingType = Literal["公寓", "電梯大樓", "透天", "套房大樓"]
@@ -124,3 +126,60 @@ class RentState(TypedDict, total=False):
     critic_history: Annotated[list[str], operator.add]
     # 已退回次數，達 MAX_REVISIONS 時停止迴圈
     revision_count: int
+
+
+# ======================================================================
+# 總控主圖（任務分派 → 估價 → 財務 ∥ 行程 → 報告彙整）
+# 【提案中，需先在群組討論】只新增，不改上面任何既有欄位。
+# ======================================================================
+
+
+class Listing(BaseModel):
+    """任務分派 Agent 整理出的物件刊登資料；兩種入口（591 網址、上傳照片）都轉成這個格式。"""
+
+    source: Literal["591", "user"] = Field(description="591：由網址擷取；user：使用者自行輸入")
+    source_id: str | None = Field(None, description="591 物件編號，例如 R22408110")
+    rent_ntd: int | None = Field(None, description="開價（元/月）")
+    address: str | None = None
+    area_ping: float | None = Field(None, description="刊登坪數（坪）；照片入口通常為 None")
+    included_fees: list[str] = Field(
+        default_factory=list, description="租金已包含的費用，例如 水、電、管理費"
+    )
+    service_fee: bool | None = Field(None, description="是否收仲介服務費")
+
+
+TaskName = Literal["estimate", "finance", "scheduler"]
+
+
+class SupervisorState(RentState, total=False):
+    """總控主圖的 State。繼承 RentState，讓估價主圖可以直接共用欄位。
+
+    中間五個 Agent 的欄位不在這裡改；財務精算與行程管家的結果由總控圖的轉接節點包成 dict 放進來。
+    """
+
+    # --- A2A 入口：對外只有這張圖提供 A2A，文字 Part 會寫進 messages ---
+    messages: Annotated[list[AnyMessage], add_messages]
+
+    # --- 使用者輸入（兩種入口擇一：listing_url，或 photos + address + asking_rent_ntd）---
+    listing_url: str | None
+    asking_rent_ntd: int | None  # 照片入口時由使用者提供的開價（元/月）
+    user_text: str | None
+    schedule_request: dict | None  # 行程管家需要的 candidates / constraints；有值才排行程
+    user_profile: dict | None  # 通勤地點、補貼身分等；財務精算使用
+
+    # --- 任務分派 Agent ---
+    listing: Listing | None
+    location: list[float] | None  # [緯度, 經度]
+    data_conflicts: list[str]  # 刊登欄位彼此矛盾之處（只有 591 入口才有）
+    task_plan: list[TaskName]
+
+    # --- 財務精算／行程管家的結果（轉接節點寫入）---
+    finance_result: dict | None
+    schedule_result: dict | None
+
+    # --- 報告彙整 Agent ---
+    report: dict | None
+    report_checks: list[dict]  # 每項交叉檢查的結果（覆寫）
+    rerun_requests: list[dict]  # [{agent, reason}]：要退回補齊的 Agent（覆寫）
+    rerun_count: int  # 已退回補齊的輪數，上限見 reporter.node.MAX_RERUNS
+    pending_confirmations: list[str]  # 無法自動補齊、需要使用者確認的項目
