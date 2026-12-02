@@ -31,6 +31,11 @@ def test_critic_hit_limit_without_approve_is_low_confidence():
     assert not result["passed"] and "退回 2 次" in result["note"]
 
 
+def test_critic_escalate_before_limit_is_low_confidence():
+    result = check_estimate(GOOD, "escalate", 1, 2)
+    assert not result["passed"] and "未放行" in result["note"]
+
+
 def test_estimate_accepts_dict():
     assert check_estimate(GOOD.model_dump(), "approve", 0, 2)["passed"]
 

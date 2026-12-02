@@ -63,7 +63,10 @@ def check_estimate(
     confidence = field_of(estimate, "confidence", 0.0)
     if confidence < LOW_CONFIDENCE:
         reasons.append(f"估價信心 {confidence:.2f} 低於 {LOW_CONFIDENCE}")
-    if critic_verdict != "approve" and revision_count >= max_revisions:
+    if critic_verdict == "escalate":
+        # Critic 可能在達上限前就停止（例如重估沒有改善），所以不看退回次數
+        reasons.append(f"決策審查未放行（已退回 {revision_count} 次），需由使用者判斷")
+    elif critic_verdict != "approve" and revision_count >= max_revisions:
         reasons.append(f"決策審查退回 {revision_count} 次仍未放行")
     if reasons:
         return {"check": name, "passed": False, "note": "；".join(reasons) + "，報告標為低信心"}

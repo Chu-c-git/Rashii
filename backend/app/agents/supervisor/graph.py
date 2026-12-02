@@ -37,6 +37,8 @@ def make_estimate_node(subgraph) -> Callable:
 
     def estimate(state: SupervisorState, config) -> dict:
         sub_input = {k: state[k] for k in RENT_KEYS if k in state}
+        # 補照後重估是新的一次審查，不能拿上次的問題數判斷「有沒有改善」
+        sub_input["critic_issue_count"] = None
         result = subgraph.invoke(sub_input, config)
         out = {k: result[k] for k in RENT_KEYS if k in result and k not in ACCUMULATED_KEYS}
         for key in ACCUMULATED_KEYS:

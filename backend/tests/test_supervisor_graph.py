@@ -6,7 +6,11 @@ from langgraph.types import Command
 
 from app.agents.scheduler.state import SchedulerState
 from app.agents.state import PropertyFeatures, RentEstimate, RentState
-from app.agents.supervisor.graph import build_supervisor_graph, schedule_input
+from app.agents.supervisor.graph import (
+    build_supervisor_graph,
+    make_estimate_node,
+    schedule_input,
+)
 
 PHOTO = "data:image/jpeg;base64,AAAA"
 BASE_INPUT = {"photos": [PHOTO], "address": "台北市文山區", "asking_rent_ntd": 19000}
@@ -99,6 +103,21 @@ def test_estimate_history_is_not_duplicated():
     config = {"configurable": {"thread_id": "history"}}
     result = g.invoke(BASE_INPUT, config)
     assert result["critic_history"] == ["第 1 次估價：approve"]
+
+
+def test_estimate_rerun_does_not_reuse_previous_issue_count():
+    seen = []
+
+    def run(state: RentState) -> dict:
+        seen.append(state.get("critic_issue_count"))
+        return {"critic_verdict": "approve", "critic_issue_count": 0}
+
+    b = StateGraph(RentState)
+    b.add_node("run", run)
+    b.add_edge(START, "run")
+    b.add_edge("run", END)
+    make_estimate_node(b.compile())({"photos": [PHOTO], "critic_issue_count": 1}, {})
+    assert seen == [None]
 
 
 def test_unimplemented_finance_goes_to_pending():
