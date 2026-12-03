@@ -82,7 +82,5 @@ def calculate_student_subsidy(
     return SubsidyResult(
         eligible=True,
         monthly_amount=amount,
-        reasons=[
-            f"單月補貼上限 {max_monthly_subsidy:.1f} 元，受實際月租金約束"
-        ],
+        reasons=[f"單月補貼上限 {max_monthly_subsidy:.1f} 元，受實際月租金約束"],
     )
