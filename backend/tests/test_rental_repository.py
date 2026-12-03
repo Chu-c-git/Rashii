@@ -1,8 +1,13 @@
 """SupabaseRentalRepository：用 MockTransport 模擬 Supabase REST，不連網路。"""
 
+import math
+from datetime import date
+
+import h3
 import httpx
 import pytest
 
+from app.data import repository
 from app.data.repository import RepositoryError, SupabaseRentalRepository
 
 
@@ -106,3 +111,85 @@ def test_http_error_raises_repository_error():
     )
     with pytest.raises(RepositoryError, match="401"):
         repo.get_listing("1")
+
+
+LAT, LNG = 24.9886, 121.5765
+
+
+def _comparable(source_id: str, dlat: float = 0.0, source: str = "rental591_history") -> dict:
+    """dlat 每 0.001 度約 111 公尺。"""
+    return {
+        "source": source,
+        "source_id": source_id,
+        "lat": LAT + dlat,
+        "lng": LNG,
+        "rent_twd_per_month": 15000,
+    }
+
+
+def test_find_comparables_filters_by_distance_and_sorts():
+    rows = [_comparable("far", 0.01), _comparable("mid", 0.003), _comparable("near", 0.001)]
+    repo = make_repo({("stats", "rent_comparables"): rows}, [])
+    found = repo.find_comparables(LAT, LNG, radius_m=500, months=12)
+    assert [r["source_id"] for r in found] == ["near", "mid"]
+    assert found[0]["distance_m"] == pytest.approx(111, abs=1)
+
+
+def test_find_comparables_query_params(monkeypatch):
+    monkeypatch.setattr(repository, "_months_ago", lambda months: date(2025, 12, 1))
+    calls: list = []
+    repo = make_repo({}, calls)
+    assert repo.find_comparables(LAT, LNG, 500, 12, "獨立套房") == []
+    params = calls[0][2]
+    assert params["room_type"] == "eq.獨立套房"
+    assert params["event_date"] == "gte.2025-12-01"
+    assert params["is_social_housing"] == "is.false"  # 預設排除社會住宅
+
+    repo.find_comparables(LAT, LNG, 500, 12, include_social_housing=True)
+    assert "is_social_housing" not in calls[1][2]
+    assert "room_type" not in calls[1][2]
+
+
+@pytest.mark.parametrize("radius_m", [50, 150, 500, 800])
+def test_find_comparables_cells_cover_whole_radius(radius_m):
+    calls: list = []
+    make_repo({}, calls).find_comparables(LAT, LNG, radius_m, 12)
+    cells = set(calls[0][2]["h3_r10"].removeprefix("in.(").removesuffix(")").split(","))
+    # 圓周上每 5 度取一點，所在網格都必須在查詢範圍內
+    for deg in range(0, 360, 5):
+        dy = radius_m * math.sin(math.radians(deg)) / 111_195
+        dx = radius_m * math.cos(math.radians(deg)) / 100_790
+        assert h3.latlng_to_cell(LAT + dy, LNG + dx, 10) in cells
+
+
+def test_find_comparables_excludes_the_listing_itself():
+    rows = [
+        _comparable("123", source="rental591"),
+        _comparable("123", source="lvr"),
+        _comparable("456"),
+    ]
+    repo = make_repo({("stats", "rent_comparables"): rows}, [])
+    found = repo.find_comparables(LAT, LNG, 500, 12, exclude_591_id="123")
+    assert [(r["source"], r["source_id"]) for r in found] == [
+        ("lvr", "123"),
+        ("rental591_history", "456"),
+    ]
+
+
+def test_find_comparables_reads_every_page():
+    rows = [_comparable(str(i)) for i in range(2300)]
+
+    def page(params):
+        start = int(params["offset"])
+        return rows[start : start + int(params["limit"])]
+
+    calls: list = []
+    repo = make_repo({("stats", "rent_comparables"): page}, calls)
+    assert len(repo.find_comparables(LAT, LNG, 500, 12)) == 2300
+    assert len(calls) == 3
+
+
+def test_months_ago_is_first_day_of_month():
+    day = repository._months_ago(12)
+    today = repository.datetime.now(repository.TAIPEI_TZ)
+    assert (day.year, day.month, day.day) == (today.year - 1, today.month, 1)
