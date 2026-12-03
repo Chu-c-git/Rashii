@@ -61,6 +61,12 @@ def test_get_listing_combines_listing_snapshot_and_room_type():
     assert snapshot_params["order"] == "crawled_at.desc" and snapshot_params["limit"] == "1"
 
 
+def test_get_listing_skips_ids_that_are_not_591_numbers():
+    calls: list = []
+    assert make_repo({}, calls).get_listing("this-listing") is None
+    assert calls == []  # 不送出查詢，避免資料庫回傳型別錯誤
+
+
 def test_get_listing_returns_none_when_not_found():
     assert make_repo({}, []).get_listing("nope") is None
 
