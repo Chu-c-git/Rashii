@@ -80,5 +80,4 @@ def calculate_total_monthly_cost(
         gross_monthly_cost=round(gross, 1),
         included_deposits_monthly_cost=included,
         net_monthly_cost=round(max(0.0, gross - subsidy), 1),
-        amortized_deposit_monthly=deposit_monthly,
-    )
+        amortized_deposit_monthly=deposit_monthly,)

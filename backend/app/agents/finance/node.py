@@ -32,4 +32,3 @@ def finance_node(state: dict) -> dict:
         tenant=state.get("tenant") or {},
         assumptions=state.get("assumptions") or {},
     )
-

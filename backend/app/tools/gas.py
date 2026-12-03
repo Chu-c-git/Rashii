@@ -78,5 +78,3 @@ def calculate_monthly_gas(
     assert bimonthly_cubic_meters is not None and share_count is not None
     bimonthly_total = BIMONTHLY_BASIC_FEE[lamp_type] + bimonthly_cubic_meters * GAS_RATE_PER_DEGREE
     return GasCost(monthly_gas_bill=round((bimonthly_total / 2) / share_count, 1))
-
-    

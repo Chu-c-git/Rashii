@@ -90,5 +90,4 @@ def estimate_monthly_water(
 
     return WaterCost(
         monthly_water_bill=None,
-        missing_info=["fixed_monthly_fee", "bimonthly_cubic_meters", "occupants"],
-    )
+        missing_info=["fixed_monthly_fee", "bimonthly_cubic_meters", "occupants"],)

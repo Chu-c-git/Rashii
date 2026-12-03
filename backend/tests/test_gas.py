@@ -135,4 +135,3 @@ def test_fee_gas_true_means_extra_fee_follows_mode() -> None:
 def test_fee_gas_none_is_computed_not_assumed_included() -> None:
     result = calculate_monthly_gas(mode="fixed", fee_gas=None)
     assert result.monthly_gas_bill == 200.0
-    

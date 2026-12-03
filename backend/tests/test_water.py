@@ -132,4 +132,3 @@ def test_fee_water_true_means_extra_fee_is_computed() -> None:
 def test_fee_water_none_is_computed_not_assumed_included() -> None:
     result = estimate_monthly_water(fee_water=None, bimonthly_cubic_meters=20.0)
     assert result.monthly_water_bill == 118.0
-    
