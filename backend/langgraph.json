@@ -1,7 +1,8 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "rashii": "./app/agents/graph.py:graph"
+    "rashii": "./app/agents/graph.py:graph",
+    "5_finance": "./app/agents/finance/graph.py:graph"
   },
   "env": "../.env",
   "python_version": "3.12"
