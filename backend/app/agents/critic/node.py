@@ -1,28 +1,102 @@
-"""3. 決策審查 Agent（Critic）：多面向檢核估價並歸因（報告表 6）。"""
+"""3. 決策審查 Agent（Critic）：多面向檢核估價並歸因（報告表 7）。"""
 
+from langgraph.graph import END
+
+from app.agents.critic.rules import Issue, run_all_checks
 from app.agents.state import RentState
 
 MAX_REVISIONS = 2
 
 
 def critic_node(state: RentState) -> dict:
-    """TODO(練習 2)：先用簡單規則（例如 revision_count < 1 就退回一次）驗證迴圈能跑。
+    """規則版 Critic：多面向檢核 → 歸因 → 退回、放行或交給使用者。
 
-    之後改成 LLM 檢核：
-      - 偏離幅度、推理依據是否引用真實存在的特徵、比較案例品質、區間與信心是否一致
-      - 輸出 critic_verdict + critic_notes（具體指出要修什麼）
-      - 每次退回要 revision_count + 1
+    判斷順序：
+      1. 沒有估價，或市場分析標示「樣本不足」→ escalate（不硬退回）
+      2. 跑全部規則；沒有問題 → approve
+      3. 已退回 MAX_REVISIONS 次，或問題沒有比上一輪少 → escalate（低信心輸出）
+      4. 有特徵問題 → redo_features（特徵是估價的上游，優先修）；否則 → redo_market
+
+    TODO(練習 2 進階)：
+      - 改用 LLM 檢核（規則保留作為保底），可處理「偏離有合理原因」→ approve 並註記
+      - data_conflicts（任務分派 Agent 提案中的欄位）上線後，納入特徵歸因
+      - 退回原因寫入長期記憶（Reflexion），同類物件下次優先檢查
     """
-    raise NotImplementedError("TODO(練習 2)")
+    revision_count = state.get("revision_count", 0)
+    round_no = revision_count + 1
+    estimate = state.get("estimate")
+
+    if estimate is None:
+        return _result("escalate", ["沒有收到估價結果，無法審查"], round_no, issue_count=None)
+
+    if estimate.insufficient_sample:
+        return _result(
+            "escalate",
+            ["市場分析標示樣本不足，不勉強估價，請使用者補充資料"],
+            round_no,
+            issue_count=None,
+        )
+
+    issues = run_all_checks(estimate, state.get("features"), state.get("comparables", []))
+    notes = [i.message for i in issues]
+
+    if not issues:
+        return _result("approve", [], round_no, issue_count=0)
+
+    previous = state.get("critic_issue_count")
+    if revision_count >= MAX_REVISIONS:
+        return _result(
+            "escalate",
+            [f"已退回 {MAX_REVISIONS} 次仍有問題，以低信心輸出", *notes],
+            round_no,
+            issue_count=len(issues),
+        )
+    if previous is not None and len(issues) >= previous:
+        return _result(
+            "escalate",
+            [
+                f"重估後問題沒有減少（上一輪 {previous} 個，本輪 {len(issues)} 個），停止迴圈",
+                *notes,
+            ],
+            round_no,
+            issue_count=len(issues),
+        )
+
+    verdict = "redo_features" if _has_target(issues, "features") else "redo_market"
+    result = _result(verdict, notes, round_no, issue_count=len(issues))
+    result["revision_count"] = revision_count + 1
+    return result
 
 
 def route_after_critic(state: RentState) -> str:
     """條件邊：決定 Critic 之後走去哪裡。
 
-    TODO(練習 2)：
-      - approve 或 revision_count >= MAX_REVISIONS → 結束（回傳 END 或 "__end__"）
-      - redo_features → "spatial"
-      - redo_market → "market"
-    思考：「上一輪沒有改善就停止」要怎麼判斷？需要在 State 多存什麼？
+    - approve / escalate → 結束
+    - redo_features → spatial
+    - redo_market → market
+    達上限的判斷由 critic_node 負責（會回 escalate）；這裡另設安全上限，
+    即使 Critic 邏輯出錯也不會無限迴圈。
     """
-    raise NotImplementedError("TODO(練習 2)")
+    verdict = state.get("critic_verdict")
+    if verdict in ("approve", "escalate") or state.get("revision_count", 0) > MAX_REVISIONS:
+        return END
+    if verdict == "redo_features":
+        return "spatial"
+    if verdict == "redo_market":
+        return "market"
+    # 未知的判定不應發生；保守起見直接結束，避免無限迴圈
+    return END
+
+
+def _has_target(issues: list[Issue], target: str) -> bool:
+    return any(i.target == target for i in issues)
+
+
+def _result(verdict: str, notes: list[str], round_no: int, issue_count: int | None) -> dict:
+    summary = "；".join(notes) if notes else "全部檢核通過"
+    return {
+        "critic_verdict": verdict,
+        "critic_notes": notes,
+        "critic_history": [f"第 {round_no} 輪：{verdict} — {summary}"],
+        "critic_issue_count": issue_count,
+    }

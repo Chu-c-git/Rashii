@@ -1,0 +1,187 @@
+"""總控主圖：用替身子圖測試流程形狀（平行、報告彙整、退回補齊上限），不呼叫 LLM。"""
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
+
+from app.agents.scheduler.state import SchedulerState
+from app.agents.state import PropertyFeatures, RentEstimate, RentState
+from app.agents.supervisor.graph import (
+    build_supervisor_graph,
+    make_estimate_node,
+    schedule_input,
+)
+
+PHOTO = "data:image/jpeg;base64,AAAA"
+BASE_INPUT = {"photos": [PHOTO], "address": "台北市文山區", "asking_rent_ntd": 19000}
+
+
+def stub_estimate(calls: list, warnings: list[str] | None = None):
+    def run(state: RentState) -> dict:
+        calls.append(len(state.get("photos") or []))
+        return {
+            "features": PropertyFeatures(warnings=warnings or []),
+            "estimate": RentEstimate(low=15000, high=18000, point=16500, confidence=0.7),
+            "critic_verdict": "approve",
+            "critic_history": [f"第 {len(calls)} 次估價：approve"],
+        }
+
+    b = StateGraph(RentState)
+    b.add_node("run", run)
+    b.add_edge(START, "run")
+    b.add_edge("run", END)
+    return b.compile()
+
+
+def stub_scheduler(seen: list):
+    def run(state: SchedulerState) -> dict:
+        seen.append(state["candidates"])
+        return {"status": "done", "recommendation": {"kind": "base", "summary": "週六 14:00"}}
+
+    b = StateGraph(SchedulerState)
+    b.add_node("run", run)
+    b.add_edge(START, "run")
+    b.add_edge("run", END)
+    return b.compile()
+
+
+def stub_finance(calls: list, commute_ntd: int | None = 500):
+    def run(state) -> dict:
+        calls.append(1)
+        known = (state.get("user_profile") or {}).get("commute_address")
+        return {"monthly_cost": {"commute_ntd": 500 if known else commute_ntd, "total_ntd": 19840}}
+
+    return run
+
+
+def build(estimate_calls, finance_calls, scheduler_seen, **kw):
+    return build_supervisor_graph(
+        checkpointer=InMemorySaver(),
+        estimate=stub_estimate(estimate_calls, kw.get("warnings")),
+        finance=stub_finance(finance_calls, kw.get("commute_ntd", 500)),
+        scheduler=stub_scheduler(scheduler_seen),
+    )
+
+
+def task_steps(g, inputs, config) -> dict[str, list[int]]:
+    """每個節點在第幾個 superstep 執行（debug 串流）。"""
+    steps: dict[str, list[int]] = {}
+    for event in g.stream(inputs, config, stream_mode="debug"):
+        if event["type"] == "task":
+            steps.setdefault(event["payload"]["name"], []).append(event["step"])
+    return steps
+
+
+def test_finance_and_scheduler_run_in_parallel_then_report_once():
+    e, f, s = [], [], []
+    g = build(e, f, s)
+    config = {"configurable": {"thread_id": "parallel"}}
+    steps = task_steps(g, {**BASE_INPUT, "schedule_request": {"constraints": {}}}, config)
+
+    assert steps["finance"] == steps["scheduler"]  # 同一個 superstep
+    assert len(steps["report"]) == 1
+    assert steps["report"][0] > steps["finance"][0]
+
+    result = g.get_state(config).values
+    assert result["report"]["verdict"]["label"] == "開價偏高"
+    assert result["report"]["schedule"]["summary"] == "週六 14:00"
+    assert result["messages"][-1].type == "ai"  # A2A 回覆
+
+
+def test_no_schedule_request_skips_scheduler():
+    e, f, s = [], [], []
+    g = build(e, f, s)
+    config = {"configurable": {"thread_id": "no-schedule"}}
+    steps = task_steps(g, BASE_INPUT, config)
+    assert "scheduler" not in steps and s == []
+    assert "finance" in steps
+
+
+def test_estimate_history_is_not_duplicated():
+    e, f, s = [], [], []
+    g = build(e, f, s)
+    config = {"configurable": {"thread_id": "history"}}
+    result = g.invoke(BASE_INPUT, config)
+    assert result["critic_history"] == ["第 1 次估價：approve"]
+
+
+def test_estimate_rerun_does_not_reuse_previous_issue_count():
+    seen = []
+
+    def run(state: RentState) -> dict:
+        seen.append(state.get("critic_issue_count"))
+        return {"critic_verdict": "approve", "critic_issue_count": 0}
+
+    b = StateGraph(RentState)
+    b.add_node("run", run)
+    b.add_edge(START, "run")
+    b.add_edge("run", END)
+    make_estimate_node(b.compile())({"photos": [PHOTO], "critic_issue_count": 1}, {})
+    assert seen == [None]
+
+
+def test_unimplemented_finance_goes_to_pending():
+    def not_ready(state):
+        raise NotImplementedError
+
+    g = build_supervisor_graph(
+        checkpointer=InMemorySaver(),
+        estimate=stub_estimate([]),
+        finance=not_ready,
+        scheduler=stub_scheduler([]),
+    )
+    result = g.invoke(BASE_INPUT, {"configurable": {"thread_id": "finance-todo"}})
+    assert result["finance_result"] is None
+    assert "每月真實成本尚未試算" in result["pending_confirmations"]
+
+
+def test_missing_commute_asks_user_then_reruns_finance_only():
+    e, f, s = [], [], []
+    g = build(e, f, s, commute_ntd=None)
+    config = {"configurable": {"thread_id": "commute"}}
+    first = g.invoke(BASE_INPUT, config)
+    assert first["__interrupt__"][0].value["type"] == "fill_gaps"
+
+    result = g.invoke(Command(resume={"user_profile": {"commute_address": "信義區"}}), config)
+    assert len(f) == 2  # 財務精算重跑一次
+    assert len(e) == 1  # 估價不重跑
+    assert result["rerun_count"] == 1
+    assert result["report"] is not None
+
+
+def test_photo_gap_reruns_estimate_at_most_once():
+    e, f, s = [], [], []
+    g = build(e, f, s, warnings=["請補熱水器照片"])
+    config = {"configurable": {"thread_id": "photo"}}
+    g.invoke(BASE_INPUT, config)
+    result = g.invoke(Command(resume={"photos": [PHOTO]}), config)
+
+    assert e == [1, 2]  # 第二次估價帶著補上的照片
+    assert len(f) == 2  # 估價重跑後，財務跟著重跑
+    assert "請補熱水器照片" in result["pending_confirmations"]  # 第二次不再退回
+    assert "__interrupt__" not in result
+
+
+def test_user_skips_gap_question_finishes_with_pending():
+    e, f, s = [], [], []
+    g = build(e, f, s, commute_ntd=None)
+    config = {"configurable": {"thread_id": "skip"}}
+    g.invoke(BASE_INPUT, config)
+    result = g.invoke(Command(resume={"skip": True}), config)
+    assert len(f) == 1
+    assert any("通勤" in p for p in result["pending_confirmations"])
+
+
+def test_schedule_input_merges_user_candidate():
+    state = {
+        "listing": {"source": "591", "source_id": "R1", "rent_ntd": 19000, "address": "A"},
+        "estimate": {"point": 16500},
+        "schedule_request": {
+            "candidates": [{"listing_id": "R1", "must_see": True}, {"listing_id": "R2"}],
+        },
+    }
+    request = schedule_input(state)
+    first = request["candidates"][0]
+    assert first["estimated_rent_ntd"] == 16500 and first["must_see"] is True
+    assert [c["listing_id"] for c in request["candidates"]] == ["R1", "R2"]
+    assert request["constraints"] == {}
