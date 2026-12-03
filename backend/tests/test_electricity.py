@@ -5,6 +5,7 @@
 """
 
 import pytest
+
 from app.tools.electricity import ElectricityCost, compare_electricity, taipower_bill
 
 SUMMER = 7
