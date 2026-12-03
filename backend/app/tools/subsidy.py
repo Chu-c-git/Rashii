@@ -79,4 +79,10 @@ def calculate_student_subsidy(
     )
     max_monthly_subsidy = CENTRAL_BASE[student_category] + bonus
     amount = round(min(monthly_rent, max_monthly_subsidy), 1)
-    return SubsidyResult(eligible=True, monthly_amount=amount, reasons=[f"單月補貼上限 {max_monthly_subsidy:.1f} 元，受實際月租金約束"])
+    return SubsidyResult(
+        eligible=True,
+        monthly_amount=amount,
+        reasons=[
+            f"單月補貼上限 {max_monthly_subsidy:.1f} 元，受實際月租金約束"
+        ],
+    )
