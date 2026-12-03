@@ -1,5 +1,7 @@
 """資料存取層。Agent 與工具只依賴 RentalRepository 介面，不關心資料來自檔案還是 Supabase。"""
 
+import math
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Literal, Protocol, TypedDict
 
 import h3
@@ -10,6 +12,9 @@ from app.config import get_settings
 H3_RESOLUTION = 10  # 與 data/etl 的六角網格（geo.h3_r10）一致
 MIN_AREA_SAMPLES = 3  # 區域租金統計至少要幾筆樣本才採用
 RECENT_MONTHS = 12  # 區域租金統計往回找幾個月
+RING_STEP_M = 105  # 六角網格每外擴一圈至少涵蓋的距離（公尺），取臺北實際網格的保守值
+PAGE_SIZE = 1000  # PostgREST 單次回傳上限（筆）
+TAIPEI_TZ = timezone(timedelta(hours=8))
 
 
 class ListingInfo(TypedDict, total=False):
@@ -33,6 +38,29 @@ class AreaRent(TypedDict):
     median_rent_twd_per_month: float  # 中位數租金（元/月）
 
 
+class ComparableRow(TypedDict):
+    """一筆比較案例（stats.rent_comparables）加上與查詢點的距離。"""
+
+    source: Literal["rental591", "rental591_history", "lvr"]  # 前兩者為刊登價，lvr 為成交價
+    source_id: str  # 591 物件編號或實價登錄編號
+    lat: float  # 緯度
+    lng: float  # 經度
+    distance_m: float  # 與查詢點的直線距離（公尺）
+    address: str | None
+    room_type: str  # 統一房型
+    rent_twd_per_month: float  # 租金（元/月）
+    area_ping: float | None  # 坪數（坪）
+    floor: int | None  # 樓層；負數為地下樓層
+    total_floors: int | None  # 總樓層
+    building_type: str | None  # 建物型態
+    building_age_years: float | None  # 屋齡（年）；591 歷史資料沒有
+    event_date: str  # 刊登或成交日期（ISO 格式）；591 歷史資料只精確到月
+    is_social_housing: bool  # 社會住宅包租代管案件
+
+
+COMPARABLE_SELECT = ",".join(k for k in ComparableRow.__annotations__ if k != "distance_m")
+
+
 class RentalRepository(Protocol):
     def find_comparables(
         self,
@@ -41,7 +69,16 @@ class RentalRepository(Protocol):
         radius_m: int,
         months: int,
         room_type: str | None = None,
-    ) -> list[dict]: ...
+        include_social_housing: bool = False,
+        exclude_591_id: str | None = None,
+    ) -> list[ComparableRow]:
+        """半徑內、近 N 個月的比較案例，由近到遠排序；查無案例回傳空列表。
+
+        - room_type 是統一房型（整層住家、獨立套房、分租套房、雅房）；None 表示不限
+        - 社會住宅租金明顯低於市價，預設排除
+        - exclude_591_id：查詢物件自己的 591 編號，避免拿自己當比較案例
+        """
+        ...
 
     def get_listing(self, listing_id: str) -> ListingInfo | None:
         """依 591 物件編號查位置、房型與最新租金；查無此物件回傳 None。"""
@@ -74,7 +111,9 @@ class FileRentalRepository:
         radius_m: int,
         months: int,
         room_type: str | None = None,
-    ) -> list[dict]:
+        include_social_housing: bool = False,
+        exclude_591_id: str | None = None,
+    ) -> list[ComparableRow]:
         raise NotImplementedError("TODO(練習 9)")
 
 
@@ -82,7 +121,7 @@ class SupabaseRentalRepository:
     """透過 Supabase REST（PostgREST）唯讀查詢 data/etl 建好的資料表。
 
     用到的表：rental591.listings、rental591.listing_snapshots、stats.room_type_map、
-    stats.rent_monthly_h3、stats.rent_monthly_village、geo.h3_r10。
+    stats.rent_monthly_h3、stats.rent_monthly_village、stats.rent_comparables、geo.h3_r10。
     """
 
     def __init__(self, url: str, key: str, http: httpx.Client | None = None):
@@ -103,6 +142,17 @@ class SupabaseRentalRepository:
             raise RepositoryError(f"查詢 {schema}.{table} 失敗：{resp.status_code} {resp.text}")
         return resp.json()
 
+    def _get_all(self, schema: str, table: str, params: dict[str, str]) -> list[dict]:
+        """分頁讀完所有符合的列；params 的 order 必須能唯一排序。"""
+        rows: list[dict] = []
+        while True:
+            page = self._get(
+                schema, table, {**params, "limit": str(PAGE_SIZE), "offset": str(len(rows))}
+            )
+            rows += page
+            if len(page) < PAGE_SIZE:
+                return rows
+
     def find_comparables(
         self,
         lat: float,
@@ -110,8 +160,31 @@ class SupabaseRentalRepository:
         radius_m: int,
         months: int,
         room_type: str | None = None,
-    ) -> list[dict]:
-        raise NotImplementedError("TODO(練習 9)：市場分析的比較案例查詢")
+        include_social_housing: bool = False,
+        exclude_591_id: str | None = None,
+    ) -> list[ComparableRow]:
+        # 先用 H3 網格快速篩選（多抓一圈避免漏掉邊緣），再算實際距離
+        center = h3.latlng_to_cell(lat, lng, H3_RESOLUTION)
+        cells = h3.grid_disk(center, math.ceil(radius_m / RING_STEP_M) + 1)
+        params = {
+            "h3_r10": f"in.({','.join(cells)})",
+            "event_date": f"gte.{_months_ago(months).isoformat()}",
+            "select": COMPARABLE_SELECT,
+            "order": "source,source_id",
+        }
+        if room_type:
+            params["room_type"] = f"eq.{room_type}"
+        if not include_social_housing:
+            params["is_social_housing"] = "is.false"
+
+        found: list[ComparableRow] = []
+        for row in self._get_all("stats", "rent_comparables", params):
+            if row["source"] != "lvr" and row["source_id"] == exclude_591_id:
+                continue
+            distance = h3.great_circle_distance((lat, lng), (row["lat"], row["lng"]), unit="m")
+            if distance <= radius_m:
+                found.append({**row, "distance_m": round(distance, 1)})
+        return sorted(found, key=lambda r: r["distance_m"])
 
     def get_listing(self, listing_id: str) -> ListingInfo | None:
         rows = self._get(
@@ -186,6 +259,13 @@ class SupabaseRentalRepository:
                     "median_rent_twd_per_month": float(row["median_rent_twd_per_month"]),
                 }
         return None
+
+
+def _months_ago(months: int) -> date:
+    """往前推 N 個月的當月 1 日（台北時間）；用 1 日是因為 591 歷史資料只精確到月。"""
+    today = datetime.now(UTC).astimezone(TAIPEI_TZ)
+    index = today.year * 12 + today.month - 1 - months
+    return date(index // 12, index % 12 + 1, 1)
 
 
 def get_rental_repository() -> RentalRepository | None:
