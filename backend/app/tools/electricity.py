@@ -97,6 +97,4 @@ def compare_electricity(
     landlord_price = round(total_kwh * landlord_rate_per_kwh, 1)
     assert taipower_price is not None
     difference = round(landlord_price - taipower_price, 1)
-    return ElectricityCost(
-        taipower_price=taipower_price, landlord_price=landlord_price, difference=difference
-    )
+    return ElectricityCost(taipower_price=taipower_price, landlord_price=landlord_price, difference=difference)

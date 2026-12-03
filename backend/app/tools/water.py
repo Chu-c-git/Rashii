@@ -88,7 +88,4 @@ def estimate_monthly_water(
         monthly_per_person = round(bimonthly_bill / 2 / occupants, 1)
         return WaterCost(monthly_water_bill=monthly_per_person, is_estimated=True)
 
-    return WaterCost(
-        monthly_water_bill=None,
-        missing_info=["fixed_monthly_fee", "bimonthly_cubic_meters", "occupants"],
-    )
+    return WaterCost(monthly_water_bill=None, missing_info=["fixed_monthly_fee", "bimonthly_cubic_meters", "occupants"])
