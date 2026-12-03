@@ -1,0 +1,54 @@
+import json
+
+from langchain_core.messages import HumanMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+
+from app.agents.dev_graphs import single_node_graph
+from app.agents.dispatcher.node import dispatcher_node, plan_tasks, read_a2a_input
+from app.agents.state import SupervisorState
+from app.tools.listing_extractor import parse_591_id
+
+PHOTO = "data:image/jpeg;base64,AAAA"
+
+
+def test_plan_tasks():
+    assert plan_tasks(True, False) == ["estimate", "finance"]
+    assert plan_tasks(True, True) == ["estimate", "finance", "scheduler"]
+    assert plan_tasks(False, False) == ["finance"]
+
+
+def test_parse_591_id():
+    assert parse_591_id("https://rent.591.com.tw/22408110") == "22408110"
+    assert parse_591_id("https://example.com/1") is None
+
+
+def test_photo_entry_builds_user_listing():
+    result = dispatcher_node(
+        {"photos": [PHOTO], "address": "台北市文山區", "asking_rent_ntd": 19000}
+    )
+    assert result["listing"].source == "user"
+    assert result["listing"].rent_ntd == 19000
+    assert result["location"] is None  # 測試環境沒有地圖金鑰
+    assert result["task_plan"] == ["estimate", "finance"]
+
+
+def test_a2a_json_message_is_read():
+    text = json.dumps({"photos": [PHOTO], "schedule_request": {"constraints": {}}})
+    inputs = read_a2a_input({"messages": [HumanMessage(content=text)]})
+    assert inputs["photos"] == [PHOTO]
+    assert "schedule_request" in inputs
+
+
+def test_591_url_interrupts_then_resumes_with_photos():
+    g = single_node_graph("dispatcher", dispatcher_node, SupervisorState).builder.compile(
+        checkpointer=InMemorySaver()
+    )
+    config = {"configurable": {"thread_id": "t1"}}
+    first = g.invoke({"listing_url": "https://rent.591.com.tw/22408110"}, config)
+    assert "591" in first["__interrupt__"][0].value["reason"]
+
+    result = g.invoke(Command(resume={"photos": [PHOTO], "asking_rent_ntd": 19000}), config)
+    assert result["photos"] == [PHOTO]
+    assert result["listing"].rent_ntd == 19000
+    assert "estimate" in result["task_plan"]
