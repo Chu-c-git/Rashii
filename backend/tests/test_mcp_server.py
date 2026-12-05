@@ -184,3 +184,43 @@ async def test_market_mcp_tools_sanitize_errors(monkeypatch):
     err_msg = err_res.content[0].text
     assert "資料庫查詢失敗" in err_msg
     assert "secret.supabase.co" not in err_msg
+
+
+# ---------- 任務分派 MCP tool ----------
+
+
+@pytest.mark.anyio
+async def test_extract_591_listing_returns_photo_urls(monkeypatch):
+    from app.agents.state import Listing
+    from app.tools.listing_extractor import ParsedListing
+
+    parsed = ParsedListing(
+        listing=Listing(source="591", source_id="R1", rent_ntd=20000, address="台北市內湖區"),
+        photo_urls=["https://img.591.com.tw/a.jpg"],
+        conflicts=[],
+    )
+    monkeypatch.setattr(mcp_server, "_fetch_591_listing", lambda url: parsed)
+    async with Client(mcp) as client:
+        listed = await client.list_tools()
+        result = await client.call_tool(
+            "extract_591_listing", {"url": "https://rent.591.com.tw/22413225"}
+        )
+    assert "extract_591_listing" in {t.name for t in listed.tools}
+    assert not result.is_error
+    data = json.loads(result.content[0].text)
+    assert data["listing"]["rent_ntd"] == 20000
+    assert data["photo_urls"] == ["https://img.591.com.tw/a.jpg"]
+
+
+@pytest.mark.anyio
+async def test_extract_591_listing_maps_fetch_error_to_tool_error(monkeypatch):
+    from app.tools.listing_extractor import ListingFetchError
+
+    def boom(url):
+        raise ListingFetchError("物件已下架")
+
+    monkeypatch.setattr(mcp_server, "_fetch_591_listing", boom)
+    async with Client(mcp) as client:
+        result = await client.call_tool("extract_591_listing", {"url": "https://rent.591.com.tw/1"})
+    assert result.is_error
+    assert "物件已下架" in result.content[0].text

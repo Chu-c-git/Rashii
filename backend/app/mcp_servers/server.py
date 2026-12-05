@@ -17,6 +17,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from app.data.repository import RepositoryError, get_rental_repository
 from app.tools.fares import taxi_fare as _taxi_fare
+from app.tools.listing_extractor import ListingFetchError
+from app.tools.listing_extractor import fetch_591_listing as _fetch_591_listing
 from app.tools.maps import travel_matrix as _travel_matrix
 from app.tools.real_estate import query_comparables as _query_comparables
 from app.tools.real_estate import query_nearby_areas as _query_nearby_areas
@@ -186,6 +188,27 @@ def query_nearby_areas(
         logger.warning("query_nearby_areas 資料庫查詢失敗: %s", exc)
         raise ToolError("資料庫查詢失敗，請稍後再試") from exc
     return {"areas": areas}
+
+
+# ---------- 0. 任務分派 ----------
+
+
+@mcp.tool()
+def extract_591_listing(url: str) -> dict:
+    """擷取單一 591 租屋刊登頁（租金、地址、坪數、租金含項目、仲介服務費、照片網址）。
+
+    回傳 {listing, conflicts, photo_urls}：conflicts 是刊登欄位彼此矛盾之處；
+    photo_urls 只給網址不給圖片內容（base64 太大），由呼叫端自行下載。
+    """
+    try:
+        parsed = _fetch_591_listing(url)
+    except ListingFetchError as exc:
+        raise ToolError(str(exc)) from exc
+    return {
+        "listing": parsed.listing.model_dump(),
+        "conflicts": parsed.conflicts,
+        "photo_urls": parsed.photo_urls,
+    }
 
 
 # ---------- 其他 Agent 的工具請加在這裡 ----------

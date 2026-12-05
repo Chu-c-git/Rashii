@@ -14,8 +14,9 @@ import json
 from langchain_core.messages import HumanMessage
 from langgraph.types import interrupt
 
+from app.agents.dispatcher.tool_client import ListingTools, get_listing_tools
 from app.agents.state import Listing, SupervisorState, TaskName
-from app.tools.listing_extractor import extract_591, parse_591_id
+from app.tools.listing_extractor import ListingFetchError, download_photos, parse_591_id
 from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
 
 # A2A 文字 Part 以 JSON 傳入時，接受的欄位
@@ -69,7 +70,11 @@ def geocode_address(maps: GoogleMapsClient | None, address: str | None) -> list[
     return [point[0], point[1]] if point else None
 
 
-def dispatcher_node(state: SupervisorState, maps: GoogleMapsClient | None = None) -> dict:
+def dispatcher_node(
+    state: SupervisorState,
+    maps: GoogleMapsClient | None = None,
+    listing_tools: ListingTools | None = None,
+) -> dict:
     """整理輸入 → 必要時請使用者補資料 → 定位 → 決定任務。"""
     inputs = {k: state.get(k) for k in INPUT_KEYS if state.get(k) is not None}
     inputs.update(read_a2a_input(state))
@@ -84,14 +89,19 @@ def dispatcher_node(state: SupervisorState, maps: GoogleMapsClient | None = None
             ask_reason = "目前只支援 591 網址，請改上傳照片並提供地址與開價。"
         else:
             try:
-                extracted = extract_591(url)
-            except NotImplementedError:
-                ask_reason = "591 網址擷取尚未支援，請改上傳物件照片，並提供地址與開價。"
+                tools = listing_tools if listing_tools is not None else get_listing_tools()
+                parsed = tools.fetch_listing(url)
+            except (NotImplementedError, ListingFetchError):
+                ask_reason = (
+                    "591 網址擷取失敗（可能已下架或無法連線），請改上傳照片並提供地址與開價。"
+                )
             else:
-                listing = extracted.listing
-                conflicts = extracted.conflicts
-                if extracted.photos and not inputs.get("photos"):
-                    inputs["photos"] = extracted.photos
+                listing = parsed.listing
+                conflicts = parsed.conflicts
+                if parsed.photo_urls and not inputs.get("photos"):
+                    photos = download_photos(parsed.photo_urls)  # 個別照片失敗會略過
+                    if photos:
+                        inputs["photos"] = photos
 
     if not inputs.get("photos"):
         ask_reason = ask_reason or "需要物件照片才能估價，請上傳照片。"
