@@ -1,0 +1,271 @@
+"""real_estate 純函式與查詢包裝的單元測試（TDD）。"""
+
+from datetime import date
+
+import pytest
+
+from app.tools.real_estate import (
+    MAX_H3_RINGS,
+    RING_STEP_M,
+    STANDARD_UTILITY_FEES,
+    adjust_comparable,
+    estimate_rent_range,
+    infer_room_type,
+    normalize_all_in_rent,
+    query_comparables,
+    query_nearby_areas,
+    rings_to_radius_m,
+    row_to_comparable,
+)
+
+
+class FakeRepo:
+    """測試用假 RentalRepository。"""
+
+    def __init__(self, rows=None, areas=None):
+        self.rows = rows or []
+        self.areas = areas or {}
+        self.calls: list[dict] = []
+
+    def find_comparables(
+        self,
+        lat: float,
+        lng: float,
+        radius_m: int,
+        months: int,
+        room_type: str | None = None,
+        include_social_housing: bool = False,
+        exclude_591_id: str | None = None,
+    ) -> list[dict]:
+        self.calls.append(
+            {
+                "lat": lat,
+                "lng": lng,
+                "radius_m": radius_m,
+                "months": months,
+                "room_type": room_type,
+                "exclude_591_id": exclude_591_id,
+            }
+        )
+        return list(self.rows)
+
+    def area_median_rent(self, lat: float, lng: float, room_type: str):
+        key = (round(lat, 3), round(lng, 3), room_type)
+        return self.areas.get(key) or self.areas.get("default")
+
+
+# ---------- 1. H3 圈數與房型推估 ----------
+
+
+def test_rings_to_radius_m_and_validation():
+    assert rings_to_radius_m(1) == RING_STEP_M
+    assert rings_to_radius_m(2) == 2 * RING_STEP_M
+    assert rings_to_radius_m(MAX_H3_RINGS) == MAX_H3_RINGS * RING_STEP_M
+    with pytest.raises(ValueError):
+        rings_to_radius_m(0)
+    with pytest.raises(ValueError):
+        rings_to_radius_m(-1)
+
+
+def test_infer_room_type():
+    assert infer_room_type("套房大樓", None) == "獨立套房"
+    assert infer_room_type("公寓", 10.0) == "獨立套房"
+    assert infer_room_type("電梯大樓", 22.0) is None
+    assert infer_room_type(None, None) is None
+
+
+# ---------- 2. ComparableRow 轉換與查詢過濾 ----------
+
+
+def test_row_to_comparable_maps_sources_and_fields():
+    lvr_row = {
+        "source": "lvr",
+        "source_id": "LVR-001",
+        "lat": 24.99,
+        "lng": 121.55,
+        "distance_m": 150.4,
+        "room_type": "獨立套房",
+        "rent_twd_per_month": 15800.0,
+        "area_ping": 9.5,
+        "floor": 3,
+        "total_floors": 5,
+        "building_type": "公寓",
+        "building_age_years": 25.0,
+        "event_date": "2026-06-15",
+        "is_social_housing": False,
+    }
+    comp = row_to_comparable(lvr_row)
+    assert comp["id"] == "lvr:LVR-001"
+    assert comp["source"] == "實價登錄"
+    assert comp["rent"] == 15800
+    assert comp["deal_date"] == date(2026, 6, 15)
+    assert comp["has_elevator"] is False
+
+    h591_row = {
+        **lvr_row,
+        "source": "rental591_history",
+        "source_id": "999",
+        "event_date": "2026-05",
+    }
+    comp2 = row_to_comparable(h591_row)
+    assert comp2["id"] == "rental591_history:999"
+    assert comp2["source"] == "591"
+    assert comp2["deal_date"] == date(2026, 5, 1)
+
+
+def test_query_comparables_applies_critic_filters():
+    rows = [
+        {
+            "source": "lvr",
+            "source_id": "1",
+            "distance_m": 100.0,
+            "rent_twd_per_month": 15000.0,
+            "building_age_years": 10.0,
+            "event_date": "2026-06-01",
+        },
+        {
+            "source": "rental591",
+            "source_id": "2",
+            "distance_m": 150.0,
+            "rent_twd_per_month": 16000.0,
+            "building_age_years": 35.0,
+            "event_date": "2026-06-01",
+        },
+        {
+            "source": "lvr",
+            "source_id": "3",
+            "distance_m": 200.0,
+            "rent_twd_per_month": 15500.0,
+            "building_age_years": None,
+            "event_date": "2026-06-01",
+        },
+    ]
+    repo = FakeRepo(rows=rows)
+    res = query_comparables(
+        repo,
+        lat=24.99,
+        lng=121.55,
+        rings=2,
+        months=12,
+        room_type="獨立套房",
+        exclude_ids=["lvr:1"],
+        max_age_diff=10,
+        target_age_years=15.0,
+        exclude_591_id="R999",
+    )
+    assert repo.calls[0]["radius_m"] == 2 * RING_STEP_M
+    assert repo.calls[0]["exclude_591_id"] == "R999"
+    # lvr:1 被 exclude_ids 排除；rental591:2 屋齡差 20 > 10 被排除；lvr:3 缺屋齡保留
+    assert [c["id"] for c in res] == ["lvr:3"]
+
+
+# ---------- 3. 全包雜費對稱換算 ----------
+
+
+def test_normalize_all_in_rent_adds_when_target_includes_and_comp_does_not():
+    rent, notes = normalize_all_in_rent(
+        15000,
+        target_included=["水", "電", "瓦斯", "網路", "管理費"],
+        comp_included=None,
+    )
+    expected_add = sum(STANDARD_UTILITY_FEES.values())
+    assert expected_add == 2400
+    assert rent == 15000 + 2400
+    assert any("補齊" in n for n in notes)
+
+
+def test_normalize_all_in_rent_subtracts_only_explicit_comp_fees_when_target_excludes():
+    # 目標沒包、案例也沒有標示 → 不扣
+    rent_unknown, notes_unknown = normalize_all_in_rent(
+        15000, target_included=[], comp_included=None
+    )
+    assert rent_unknown == 15000
+    assert notes_unknown == []
+
+    # 目標沒包、案例明確標示包水+網路 → 扣 200 + 500 = 700
+    rent_known, notes_known = normalize_all_in_rent(
+        15000, target_included=[], comp_included=["水", "網路"]
+    )
+    assert rent_known == 14300
+    assert any("扣除" in n for n in notes_known)
+
+
+# ---------- 4. 規則式特徵調整 ----------
+
+
+def test_adjust_comparable_applies_available_features_and_skips_none():
+    comp = {
+        "id": "lvr:1",
+        "source": "實價登錄",
+        "rent": 15000,
+        "area_ping": 10.0,
+        "floor": 4,
+        "building_age_years": 20.0,
+        "has_elevator": False,
+        "renovation_level": None,
+        "included_fees": None,
+    }
+    target_features = {
+        "area_ping": 12.0,  # +2 坪 → +1500 * 2 * 0.8 = +2400
+        "housing_floor": 4,
+        "has_elevator": True,  # 4 樓有電梯 vs 無電梯 → +5%
+        "renovation_level": "新裝潢",  # 案例缺值 → 跳過
+    }
+    target_listing = {"included_fees": [], "age_years": 10.0}  # 屋齡較新 10 年 → +5%
+    adjusted = adjust_comparable(comp, target_features, target_listing)
+    assert adjusted["adjusted_rent"] > 15000
+    assert any("坪數" in n for n in adjusted["adjustment_notes"])
+    assert any("電梯" in n for n in adjusted["adjustment_notes"])
+    assert any("屋齡" in n for n in adjusted["adjustment_notes"])
+
+
+# ---------- 5. 分位數區間統計與 Critic 規則相容 ----------
+
+
+def test_estimate_rent_range_normal_and_confidence():
+    rents = [15000, 15500, 16000, 16500, 17000]
+    est = estimate_rent_range(rents)
+    assert est.insufficient_sample is False
+    assert est.low <= est.point <= est.high
+    assert est.point == 16000
+    assert est.low == 15500
+    assert est.high == 16500
+    assert est.confidence >= 0.7
+
+
+def test_estimate_rent_range_wide_interval_lowers_confidence():
+    # 相對寬度 (22000 - 12000) / 16000 = 0.625 > 0.30 → confidence 必須 < 0.70
+    rents = [10000, 12000, 16000, 22000, 26000]
+    est = estimate_rent_range(rents)
+    assert est.insufficient_sample is False
+    assert (est.high - est.low) / est.point > 0.30
+    assert est.confidence < 0.70
+
+
+def test_estimate_rent_range_insufficient_samples():
+    est = estimate_rent_range([15000, 16000])
+    assert est.insufficient_sample is True
+    assert est.low <= est.point <= est.high
+
+    empty = estimate_rent_range([])
+    assert empty.insufficient_sample is True
+    assert empty.low == empty.point == empty.high == 0
+
+
+# ---------- 6. 周邊生活圈中位數查詢 ----------
+
+
+def test_query_nearby_areas_collects_unique_areas():
+    repo = FakeRepo(
+        areas={
+            "default": {
+                "level": "village",
+                "month": "2026-10-01",
+                "n": 12,
+                "median_rent_twd_per_month": 15800.0,
+            }
+        }
+    )
+    areas = query_nearby_areas(repo, lat=24.99, lng=121.55, room_type="獨立套房")
+    assert len(areas) >= 1
+    assert areas[0]["median_all_in"] == 15800

@@ -7,16 +7,23 @@
     python -m app.mcp_servers.server
 """
 
+import logging
 from dataclasses import asdict
+from datetime import date
 from typing import Literal
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from app.data.repository import RepositoryError, get_rental_repository
 from app.tools.fares import taxi_fare as _taxi_fare
 from app.tools.maps import travel_matrix as _travel_matrix
+from app.tools.real_estate import query_comparables as _query_comparables
+from app.tools.real_estate import query_nearby_areas as _query_nearby_areas
 from app.tools.route_solver import Visit, solve_viewing_route
 from app.tools.schedule_cost import score_alternative as _score_alternative
+
+logger = logging.getLogger(__name__)
 
 HOST = "0.0.0.0"
 PORT = 8100
@@ -94,6 +101,91 @@ def score_alternative(
     except ValueError as exc:
         raise ToolError(str(exc)) from exc
     return asdict(cost)
+
+
+# ---------- 2. 市場分析 ----------
+
+
+def _require_repo():
+    repo = get_rental_repository()
+    if repo is None:
+        raise ToolError("資料庫服務未設定，暫時無法查詢案例")
+    return repo
+
+
+def _serialize_comparable(comp: dict) -> dict:
+    deal_date = comp.get("deal_date")
+    if isinstance(deal_date, date):
+        return {**comp, "deal_date": deal_date.isoformat()}
+    return comp
+
+
+@mcp.tool()
+def query_comparables(
+    lat: float,
+    lng: float,
+    rings: int = 2,
+    months: int = 12,
+    room_type: str | None = None,
+    exclude_ids: list[str] | None = None,
+    max_age_diff: int | None = None,
+    target_age_years: float | None = None,
+    exclude_591_id: str | None = None,
+) -> dict:
+    """依 H3 圈數與條件查詢鄰近比較案例（支援 Critic 過濾與排除目標物件）。
+
+    lat, lng：目標物件座標；rings：H3 網格圈數（每圈約 105 公尺，須 >= 1）；
+    months：往回查詢月數；room_type：統一房型（例如「獨立套房」，None 表不限）；
+    exclude_ids：排除案例 ID 清單；max_age_diff / target_age_years：屋齡差距上限過濾；
+    exclude_591_id：排除目標物件本身的 591 編號。
+    """
+    repo = _require_repo()
+    try:
+        rows = _query_comparables(
+            repo,
+            lat=lat,
+            lng=lng,
+            rings=rings,
+            months=months,
+            room_type=room_type,
+            exclude_ids=exclude_ids,
+            max_age_diff=max_age_diff,
+            target_age_years=target_age_years,
+            exclude_591_id=exclude_591_id,
+        )
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    except RepositoryError as exc:
+        logger.warning("query_comparables 資料庫查詢失敗: %s", exc)
+        raise ToolError("資料庫查詢失敗，請稍後再試") from exc
+    return {"comparables": [_serialize_comparable(r) for r in rows]}
+
+
+@mcp.tool()
+def query_nearby_areas(
+    lat: float,
+    lng: float,
+    room_type: str | None = None,
+    ring: int = 3,
+    max_areas: int = 5,
+) -> dict:
+    """查詢目標座標周邊生活圈之同類房型租金中位數（元/月）。"""
+    repo = _require_repo()
+    try:
+        areas = _query_nearby_areas(
+            repo,
+            lat=lat,
+            lng=lng,
+            room_type=room_type,
+            ring=ring,
+            max_areas=max_areas,
+        )
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    except RepositoryError as exc:
+        logger.warning("query_nearby_areas 資料庫查詢失敗: %s", exc)
+        raise ToolError("資料庫查詢失敗，請稍後再試") from exc
+    return {"areas": areas}
 
 
 # ---------- 其他 Agent 的工具請加在這裡 ----------

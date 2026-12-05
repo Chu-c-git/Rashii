@@ -12,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from app.agents.critic.node import critic_node
 from app.agents.dispatcher.node import dispatcher_node
 from app.agents.finance.node import finance_node
-from app.agents.market.node import market_node
+from app.agents.market.graph import market_graph  # 市場分析本身已是 8 節點子圖
 from app.agents.reporter.node import reporter_node
 from app.agents.scheduler.graph import scheduler_graph  # 行程管家本身已是完整的圖
 from app.agents.spatial.node import spatial_node
@@ -30,7 +30,6 @@ def single_node_graph(name: str, node: Callable, state_schema=RentState):
 
 dispatcher_graph = single_node_graph("dispatcher", dispatcher_node, SupervisorState)
 spatial_graph = single_node_graph("spatial", spatial_node)
-market_graph = single_node_graph("market", market_node)
 critic_graph = single_node_graph("critic", critic_node)
 # 財務精算尚無自己的 State，暫用 RentState 佔位，定案後再換
 finance_graph = single_node_graph("finance", finance_node)

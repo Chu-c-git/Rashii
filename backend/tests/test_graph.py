@@ -1,6 +1,7 @@
 from app.agents import graph as graph_module
 from app.agents.critic.node import MAX_REVISIONS
 from app.agents.graph import graph
+from app.agents.market.node import market_node as mock_market_node
 from app.agents.state import FieldEvidence, PropertyFeatures
 
 INITIAL = {"photos": [], "address": None, "revision_count": 0}
@@ -33,7 +34,7 @@ def test_graph_runs_with_mock_nodes(monkeypatch):
         renovation_level=FieldEvidence(value="一般", confidence=0.8),
     )
     monkeypatch.setattr(graph_module, "spatial_node", lambda state: {"features": features})
-    g = graph_module.build_graph()
+    g = graph_module.build_graph(market=mock_market_node)
 
     result = g.invoke(INITIAL)
     assert result["features"] is not None

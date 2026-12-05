@@ -1,5 +1,6 @@
 """rashii-tools MCP server 的測試：用記憶體內連線（不開網路埠）呼叫 MCP tools。"""
 
+import json
 import uuid
 
 import pytest
@@ -14,8 +15,11 @@ from app.agents.scheduler.tool_client import (
     MCPSchedulingTools,
     MCPToolError,
 )
+from app.data.repository import RepositoryError
+from app.mcp_servers import server as mcp_server
 from app.mcp_servers.server import mcp
 from app.tools.route_solver import Visit
+from tests.test_real_estate import FakeRepo
 from tests.test_scheduler_graph import EmptyRepository
 
 START = (24.99, 121.54)
@@ -103,3 +107,80 @@ def test_scheduler_plans_through_mcp_and_negotiates():
 
     final = graph.invoke(Command(resume={"choice": "recommended"}), config)
     assert [i["listing_id"] for i in final["itinerary"]] == ["A"]
+
+
+# ---------- 市場分析 MCP tools ----------
+
+
+@pytest.mark.anyio
+async def test_server_lists_market_tools():
+    async with Client(mcp) as client:
+        listed = await client.list_tools()
+    names = {tool.name for tool in listed.tools}
+    assert {"query_comparables", "query_nearby_areas"} <= names
+
+
+@pytest.mark.anyio
+async def test_market_mcp_tools_with_fake_repo(monkeypatch):
+    fake_repo = FakeRepo(
+        rows=[
+            {
+                "source": "lvr",
+                "source_id": "L1",
+                "distance_m": 120.0,
+                "rent_twd_per_month": 15500.0,
+                "event_date": "2026-06-01",
+            }
+        ],
+        areas={
+            "default": {
+                "level": "village",
+                "month": "2026-10-01",
+                "n": 10,
+                "median_rent_twd_per_month": 16000.0,
+            }
+        },
+    )
+    monkeypatch.setattr(mcp_server, "get_rental_repository", lambda: fake_repo)
+
+    async with Client(mcp) as client:
+        comp_res = await client.call_tool(
+            "query_comparables", {"lat": 24.99, "lng": 121.55, "rings": 2}
+        )
+        area_res = await client.call_tool(
+            "query_nearby_areas", {"lat": 24.99, "lng": 121.55, "room_type": "獨立套房"}
+        )
+
+    assert not comp_res.is_error
+    comp_data = json.loads(comp_res.content[0].text)
+    assert comp_data["comparables"][0]["id"] == "lvr:L1"
+    assert comp_data["comparables"][0]["deal_date"] == "2026-06-01"
+
+    assert not area_res.is_error
+    area_data = json.loads(area_res.content[0].text)
+    assert area_data["areas"][0]["median_all_in"] == 16000
+
+
+@pytest.mark.anyio
+async def test_market_mcp_tools_sanitize_errors(monkeypatch):
+    # 1. 未設定資料庫連線時，不洩漏環境變數名稱
+    monkeypatch.setattr(mcp_server, "get_rental_repository", lambda: None)
+    async with Client(mcp) as client:
+        missing_res = await client.call_tool("query_comparables", {"lat": 24.99, "lng": 121.55})
+    assert missing_res.is_error
+    msg = missing_res.content[0].text
+    assert "資料庫服務未設定" in msg
+    assert "SUPABASE_KEY" not in msg
+
+    # 2. RepositoryError 時，不洩漏內部 URL 或 HTTP 細節
+    class FailingRepo:
+        def find_comparables(self, *args, **kwargs):
+            raise RepositoryError("https://secret.supabase.co 401 secret-key-leak")
+
+    monkeypatch.setattr(mcp_server, "get_rental_repository", lambda: FailingRepo())
+    async with Client(mcp) as client:
+        err_res = await client.call_tool("query_comparables", {"lat": 24.99, "lng": 121.55})
+    assert err_res.is_error
+    err_msg = err_res.content[0].text
+    assert "資料庫查詢失敗" in err_msg
+    assert "secret.supabase.co" not in err_msg

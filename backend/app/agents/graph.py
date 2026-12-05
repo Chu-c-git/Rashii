@@ -12,16 +12,16 @@ TODO(練習 10)：傳入 checkpointer（先用 MemorySaver），才能使用 int
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.critic.node import critic_node, route_after_critic
-from app.agents.market.node import market_node
+from app.agents.market.graph import market_graph
 from app.agents.spatial.node import spatial_node
 from app.agents.state import RentState
 
 
-def build_graph(checkpointer=None):
+def build_graph(checkpointer=None, market=None):
     builder = StateGraph(RentState)
 
     builder.add_node("spatial", spatial_node)
-    builder.add_node("market", market_node)
+    builder.add_node("market", market or market_graph)
     builder.add_node("critic", critic_node)
 
     builder.add_edge(START, "spatial")
