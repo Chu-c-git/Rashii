@@ -20,6 +20,9 @@ from pydantic import BaseModel, Field
 
 BuildingType = Literal["公寓", "電梯大樓", "透天", "套房大樓"]
 RenovationLevel = Literal["老舊", "一般", "新裝潢"]
+# 統一房型：與統計資料庫、app/data/repository.py 使用的房型一致；
+# 591 的房型若無法對應到這四種，一律存 None
+RoomType = Literal["整層住家", "獨立套房", "分租套房", "雅房"]
 
 
 class FieldEvidence[T](BaseModel):
@@ -112,6 +115,7 @@ CriticIssueCode = Literal[
     "too_few_comparables",  # 案例不足 → 市場分析放寬查詢條件
     "price_order",  # 下限 ≤ 點估計 ≤ 上限 不成立 → 市場分析修正
     "width_confidence_mismatch",  # 區間很寬卻高信心 → 市場分析收斂區間或調低信心
+    "high_dispersion",  # 比較案例租金離散度過高 → 市場分析收緊房型／坪數條件、排除離群值
 ]
 
 
@@ -136,6 +140,9 @@ class Listing(BaseModel):
     rent_ntd: int | None = Field(None, description="開價（元/月）")
     address: str | None = None
     area_ping: float | None = Field(None, description="刊登坪數（坪）；照片入口通常為 None")
+    floor: int | None = Field(None, description="所在樓層（樓）；地下室用負數；照片入口通常為 None")
+    age_years: float | None = Field(None, description="屋齡（年）")
+    room_type: RoomType | None = Field(None, description="房型（統一房型）；無法對應時為 None")
     included_fees: list[str] = Field(
         default_factory=list, description="租金已包含的費用，例如 水、電、管理費"
     )
@@ -185,6 +192,37 @@ class RentState(TypedDict, total=False):
 TaskName = Literal["estimate", "finance", "scheduler"]
 
 
+class FinanceMonthlyCost(TypedDict, total=False):
+    """單一物件的每月成本摘要（元/月），給報告彙整讀取。"""
+
+    rent_ntd: float | None  # 租金（元/月）
+    electricity_ntd: float | None  # 電費（元/月）
+    water_ntd: float | None  # 水費（元/月）
+    gas_ntd: float | None  # 瓦斯費（元/月）
+    subsidy_ntd: float | None  # 補貼（元/月）；正數表示減少的金額
+    commute_ntd: float | None  # 通勤成本（元/月）
+    net_total_ntd: float | None  # 淨每月成本（元/月）
+    data_quality: str  # complete / estimated / incomplete，意義同財務 ListingResult.data_quality
+
+
+class FinanceResult(TypedDict, total=False):
+    """財務精算的結果。
+
+    由總控的 finance 轉接節點寫入；`finance_*` 欄位為
+    `app.agents.finance.pipeline.run_finance` 的原始輸出，`monthly_cost` 為目標物件的摘要。
+    報告彙整只讀 `monthly_cost` 與 `finance_ranking`。
+    """
+
+    monthly_cost: FinanceMonthlyCost | None
+    finance_results: list[dict]
+    finance_ranking: list[dict]
+    finance_unranked: list[dict]
+    finance_questions_for_landlord: list[dict]
+    finance_questions_for_tenant: list[dict]
+    finance_sensitivity: dict
+    finance_notes: list[str]
+
+
 class SupervisorState(RentState, total=False):
     """總控主圖的 State。繼承 RentState，讓估價主圖可以直接共用欄位。
 
@@ -206,7 +244,9 @@ class SupervisorState(RentState, total=False):
     task_plan: list[TaskName]
 
     # --- 財務精算／行程管家的結果（轉接節點寫入）---
-    finance_result: dict | None
+    finance_result: FinanceResult | None
+    # 錯誤約定：schedule_request 不合法時，轉接節點不執行行程管家，改寫入
+    # {"status": "invalid_request", "errors": [說明...]}；報告彙整會把 errors 列為待確認
     schedule_result: dict | None
 
     # --- 報告彙整 Agent ---
