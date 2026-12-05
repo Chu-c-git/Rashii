@@ -1,0 +1,18 @@
+{
+  "description": "邊界：貼了非 591 的網址。預期：第一次執行就 interrupt，type = \"need_input\"，reason = 「目前只支援 591 網址，請改上傳照片並提供地址與開價。」；resume 補照片＋地址（捷運木柵站附近）＋開價 7,800 元/月 後，listing.source = \"user\"、listing.rent_ntd = 7800，task_plan = [\"estimate\", \"finance\"]。不會呼叫 591／MCP，但 resume 後會呼叫 Google Geocoding（沒金鑰則 location = null）。",
+  "graph": "0_dispatcher",
+  "issues": [],
+  "photo_limit": 3,
+  "input": {
+    "listing_url": "https://www.facebook.com/marketplace/item/1234567890/"
+  },
+  "resume": [
+    {
+      "photos": [
+        "@photo_set:data/raw/spatial_sample/set_2_old"
+      ],
+      "address": "臺北市文山區木柵路四段",
+      "asking_rent_ntd": 7800
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "description": "邊界（模式 B：都已約好但互相衝突）：14:00 政大萬壽路、14:10 公館站、14:20 科技大樓站，不可能全部準時到。科技大樓站那間每月真實成本最低（monthly_cost_ntd 9,800；其他兩間 10,200、11,200）。預期：plan 的 base 不可行 → negotiate 向財務精算（finance_proxy 規則版）提議剔除科技大樓站 → reject（成本最低）並受保護 → 重排 → 再提議剔除萬壽路 → accept；confirm 的 interrupt 列出替代方案（離線估算交通時間時為 split_days／reschedule／drop，推薦 split_days）與上述 agent_messages。resume 1：公館站房東回覆「改三點半可以嗎？」（規則解析為 appointment 15:30）→ 重新規劃，再停在 confirm（離線估算時推薦 reschedule：請科技大樓站改到 16:10）；有 Google Maps 金鑰時交通時間不同，推薦方案可能不同。resume 2：選推薦方案 → status = \"done\"。",
+  "graph": "4_scheduler",
+  "issues": [],
+  "input": {
+    "candidates": [
+      {
+        "listing_id": "demo-wanshou",
+        "title": "政大萬壽路獨立套房",
+        "location": [
+          24.9893,
+          121.5747
+        ],
+        "room_type": "獨立套房",
+        "appointment": "14:00",
+        "asking_rent_ntd": 9500,
+        "estimated_rent_ntd": 9300,
+        "monthly_cost_ntd": 11200
+      },
+      {
+        "listing_id": "demo-gongguan",
+        "title": "公館站獨立套房",
+        "location": [
+          25.0147,
+          121.5343
+        ],
+        "room_type": "獨立套房",
+        "appointment": "14:10",
+        "asking_rent_ntd": 9000,
+        "estimated_rent_ntd": 9800,
+        "monthly_cost_ntd": 10200
+      },
+      {
+        "listing_id": "demo-techbldg",
+        "title": "科技大樓站分租套房",
+        "location": [
+          25.0262,
+          121.5436
+        ],
+        "room_type": "分租套房",
+        "appointment": "14:20",
+        "asking_rent_ntd": 10500,
+        "estimated_rent_ntd": 9500,
+        "monthly_cost_ntd": 9800
+      }
+    ],
+    "constraints": {
+      "start_location": [
+        24.9867,
+        121.576
+      ],
+      "start_address": "臺北市文山區指南路二段64號",
+      "date": "2026-12-12",
+      "available_from": "13:00",
+      "available_until": "18:00",
+      "mode": "transit",
+      "allow_taxi": true,
+      "allow_split_days": true,
+      "hourly_wage_ntd": 196
+    }
+  },
+  "resume": [
+    {
+      "landlord_reply": {
+        "listing_id": "demo-gongguan",
+        "text": "改三點半可以嗎？"
+      }
+    },
+    {
+      "choice": "recommended"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "description": "正常輸入：兩間政大周邊物件，資料齊全，房客為設籍臺北市的一般學生，計費月份 12 月（非夏月）。A：萬壽路獨立套房 9,500 元/月，電費房東每度 5 元、每月約 150 度，水費內含，瓦斯固定月費 200 元。B：木柵站雅房 6,000 元/月，電費依台電、每月約 120 度，水、瓦斯內含（電熱水器每月加計 30 度）。預期：finance_ranking 兩筆且 B 第 1、A 第 2；兩筆都 rankable、finance_unranked = []；finance_sensitivity.scenarios 有 4 個情境。【限制 #20 FI3】5_finance 目前用 RentState 包裝，Studio 會丟掉 listings／tenant／assumptions，貼進去只會得到空輸出；請改用 validate_inputs.py --invoke 在本機直接呼叫 finance_node（見 README）。",
+  "graph": "5_finance",
+  "issues": [
+    "#20 FI3"
+  ],
+  "offline_invoke": true,
+  "offline_expect": {
+    "finance_ranking.0.listing_id": "demo-muzha",
+    "finance_ranking.1.listing_id": "demo-wanshou",
+    "finance_unranked": []
+  },
+  "input": {
+    "listings": [
+      {
+        "listing_id": "demo-wanshou",
+        "name": "政大萬壽路獨立套房",
+        "city": "臺北市",
+        "rent_monthly": 9500,
+        "mgmt_fee_monthly": 0,
+        "fee_electricity": true,
+        "monthly_kwh": 150,
+        "landlord_rate_per_kwh": 5.0,
+        "fee_water": false,
+        "fee_gas": true,
+        "gas_mode": "fixed",
+        "gas_custom_monthly_fee": 200,
+        "is_self_reported_rooftop": false,
+        "deposit_amount": 19000,
+        "lease_months": 12,
+        "commute_monthly_cost": 0
+      },
+      {
+        "listing_id": "demo-muzha",
+        "name": "木柵站雅房",
+        "city": "臺北市",
+        "rent_monthly": 6000,
+        "mgmt_fee_monthly": 0,
+        "fee_electricity": true,
+        "monthly_kwh": 120,
+        "fee_water": false,
+        "fee_gas": false,
+        "water_heater_monthly_kwh": 30,
+        "is_self_reported_rooftop": false,
+        "deposit_amount": 12000,
+        "lease_months": 12,
+        "commute_monthly_cost": 450
+      }
+    ],
+    "tenant": {
+      "student_category": "general",
+      "is_taipei_registered": true,
+      "occupants": 1
+    },
+    "assumptions": {
+      "month": 12
+    }
+  }
+}

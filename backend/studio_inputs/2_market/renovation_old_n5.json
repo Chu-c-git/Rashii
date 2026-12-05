@@ -1,0 +1,65 @@
+{
+  "description": "對照組：與 normal_nccu_suite 完全相同，只把 renovation_level 改成「老舊」（#18 N5）。目前行為：兩個情境的 estimate（low/point/high）幾乎相同（實測新屋、舊屋都 5000/7000/10250），因為比較案例大多沒有 renovation_level。修正後預期：本情境的 point 明顯低於 normal_nccu_suite。會呼叫 MCP／Supabase。",
+  "graph": "2_market",
+  "issues": [
+    "#18 N5"
+  ],
+  "input": {
+    "address": "臺北市文山區萬壽路",
+    "location": [
+      24.9893,
+      121.5747
+    ],
+    "listing": {
+      "source": "user",
+      "source_id": null,
+      "rent_ntd": 9500,
+      "address": "臺北市文山區萬壽路",
+      "area_ping": null,
+      "included_fees": [
+        "水"
+      ],
+      "service_fee": null
+    },
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.8,
+        "source_photos": [
+          0,
+          1
+        ]
+      },
+      "area_ping": {
+        "value": 7.5,
+        "confidence": 0.6,
+        "source_photos": [
+          2,
+          3
+        ]
+      },
+      "renovation_level": {
+        "value": "老舊",
+        "confidence": 0.9,
+        "source_photos": [
+          2,
+          4,
+          5
+        ]
+      },
+      "housing_floor": {
+        "value": 4,
+        "confidence": 0.3,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": false,
+        "confidence": 0.55,
+        "source_photos": [
+          0
+        ]
+      },
+      "warnings": []
+    }
+  }
+}

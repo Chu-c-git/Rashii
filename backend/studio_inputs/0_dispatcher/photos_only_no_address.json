@@ -1,0 +1,19 @@
+{
+  "description": "邊界：只有照片，沒有地址與開價（#16 D3）。目前行為：不會 interrupt，location = null、listing.rent_ntd = null，task_plan 仍含 estimate，之後市場分析只能回「樣本不足」。修正後預期：interrupt 的 fields 含 \"address\"，reason 說明需要地址才能找附近案例；resume 欄位是修正後才會用到的補地址答案（捷運木柵站附近）。",
+  "graph": "0_dispatcher",
+  "issues": [
+    "#16 D3"
+  ],
+  "photo_limit": 3,
+  "input": {
+    "photos": [
+      "@photo_set:data/raw/spatial_sample/set_2_old"
+    ]
+  },
+  "resume": [
+    {
+      "address": "臺北市文山區木柵路四段",
+      "asking_rent_ntd": 7800
+    }
+  ]
+}

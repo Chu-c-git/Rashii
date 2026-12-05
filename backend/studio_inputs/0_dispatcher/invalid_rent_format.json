@@ -1,0 +1,16 @@
+{
+  "description": "錯誤：開價是含千分位的字串 \"18,000\"（#16 P1-8）。此輸入刻意不符合 SupervisorState（asking_rent_ntd 應為 int），驗證腳本會把它當成「預期失敗」。目前行為：建立 Listing 時 Pydantic 丟 ValidationError，整個節點失敗（API 會回 500）。修正後預期：用 parse_rent_ntd 解析成 18000；若無法解析（例如「一萬八」以外的亂碼）則 interrupt請使用者重新輸入。可把值改成 \"１８０００\"、\"1.8萬\"、\"一萬八\"、-5 測其他格式。",
+  "graph": "0_dispatcher",
+  "issues": [
+    "#16 P1-8"
+  ],
+  "photo_limit": 2,
+  "expect_schema_error": true,
+  "input": {
+    "photos": [
+      "@photo_set:data/raw/spatial_sample/set_1_new"
+    ],
+    "address": "臺北市文山區萬壽路",
+    "asking_rent_ntd": "18,000"
+  }
+}

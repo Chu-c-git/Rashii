@@ -1,0 +1,13 @@
+{
+  "description": "正常輸入（入口 B：照片＋地址＋開價）。物件在政大正門附近萬壽路，開價 9,500 元/月。預期：不 interrupt；listing.source = \"user\"、listing.rent_ntd = 9500；task_plan = [\"estimate\", \"finance\"]；有設定 GOOGLE_MAPS_API_KEY 時 location ≈ [24.99, 121.57]，沒設定則 location = null（此時就是 #16 D3 的情形）。注意：會呼叫 Google Geocoding（需金鑰、會計費）。",
+  "graph": "0_dispatcher",
+  "issues": [],
+  "photo_limit": 3,
+  "input": {
+    "photos": [
+      "@photo_set:data/raw/spatial_sample/set_1_new"
+    ],
+    "address": "臺北市文山區萬壽路",
+    "asking_rent_ntd": 9500
+  }
+}

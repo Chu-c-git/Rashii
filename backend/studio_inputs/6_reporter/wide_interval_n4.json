@@ -1,0 +1,196 @@
+{
+  "description": "邊界：重現 591 實測（內湖 6 坪分租套房）——開價 20,000，估價 11,000／13,999／35,000、信心 0.2，Critic escalate；另有一筆刊登資料矛盾（比較案例為手寫假資料）。目前行為：report.verdict.label = \"開價合理\"（只看開價是否落在區間內），verdict.low_confidence = true，gap_pct = 0.0（#22 N4）；flags 含「估價可信度」與「刊登資料矛盾」，pending_confirmations 有「向房東確認：…」。修正後預期：label 為「資料不足以判斷」，並回報開價比點估計高 +42.9%。",
+  "graph": "6_reporter",
+  "issues": [
+    "#22 N4",
+    "#19 C3"
+  ],
+  "offline_invoke": true,
+  "offline_expect": {
+    "report.verdict.label": "開價合理",
+    "report.verdict.low_confidence": true,
+    "report.price.gap_pct": 0.0
+  },
+  "input": {
+    "address": "臺北市內湖區內湖路二段",
+    "asking_rent_ntd": null,
+    "listing": {
+      "source": "591",
+      "source_id": "22408110",
+      "rent_ntd": 20000,
+      "address": "臺北市內湖區內湖路二段",
+      "area_ping": 6.0,
+      "included_fees": [
+        "管理費"
+      ],
+      "service_fee": false
+    },
+    "location": [
+      25.0838,
+      121.5945
+    ],
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.45,
+        "source_photos": [
+          0
+        ]
+      },
+      "area_ping": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "renovation_level": {
+        "value": "一般",
+        "confidence": 0.85,
+        "source_photos": [
+          1,
+          2
+        ]
+      },
+      "housing_floor": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "warnings": []
+    },
+    "comparables": [
+      {
+        "id": "lvr-neihu-101",
+        "source": "實價登錄",
+        "rent": 11000,
+        "area_ping": 6.0,
+        "distance_m": 180,
+        "deal_date": "2026-10-02",
+        "building_age_years": 25,
+        "floor": 3,
+        "room_type": "分租套房",
+        "adjusted_rent": 11000,
+        "adjustment_notes": []
+      },
+      {
+        "id": "lvr-neihu-102",
+        "source": "實價登錄",
+        "rent": 12500,
+        "area_ping": 7.0,
+        "distance_m": 260,
+        "deal_date": "2026-09-12",
+        "building_age_years": 22,
+        "floor": 4,
+        "room_type": "獨立套房",
+        "adjusted_rent": 12200,
+        "adjustment_notes": []
+      },
+      {
+        "id": "591-22401111",
+        "source": "591",
+        "rent": 13500,
+        "area_ping": 8.0,
+        "distance_m": 330,
+        "deal_date": "2026-11-01",
+        "building_age_years": 18,
+        "floor": 5,
+        "room_type": "獨立套房",
+        "adjusted_rent": 13000,
+        "adjustment_notes": []
+      },
+      {
+        "id": "lvr-neihu-103",
+        "source": "實價登錄",
+        "rent": 14000,
+        "area_ping": 9.5,
+        "distance_m": 420,
+        "deal_date": "2026-08-20",
+        "building_age_years": 30,
+        "floor": 2,
+        "room_type": "獨立套房",
+        "adjusted_rent": 13999,
+        "adjustment_notes": []
+      },
+      {
+        "id": "591-22402222",
+        "source": "591",
+        "rent": 28000,
+        "area_ping": 28.0,
+        "distance_m": 510,
+        "deal_date": "2026-10-15",
+        "building_age_years": 15,
+        "floor": 6,
+        "room_type": "整層住家",
+        "adjusted_rent": 29000,
+        "adjustment_notes": []
+      },
+      {
+        "id": "lvr-neihu-104",
+        "source": "實價登錄",
+        "rent": 35000,
+        "area_ping": 32.0,
+        "distance_m": 640,
+        "deal_date": "2026-07-30",
+        "building_age_years": 10,
+        "floor": 8,
+        "room_type": "整層住家",
+        "adjusted_rent": 35000,
+        "adjustment_notes": []
+      }
+    ],
+    "estimate": {
+      "low": 11000,
+      "high": 35000,
+      "point": 13999,
+      "confidence": 0.2,
+      "cited_features": [
+        "renovation_level"
+      ],
+      "cited_comparables": [
+        "lvr-neihu-101",
+        "lvr-neihu-102",
+        "591-22401111",
+        "lvr-neihu-103",
+        "591-22402222",
+        "lvr-neihu-104"
+      ],
+      "reasoning": "",
+      "insufficient_sample": false
+    },
+    "critic_verdict": "escalate",
+    "critic_history": [
+      "第 1 輪：redo_features — 特徵「building_type」信心只有 0.45（低於 0.5），請重看照片確認",
+      "第 2 輪：escalate — 重估後問題沒有減少（上一輪 1 個，本輪 1 個），停止迴圈"
+    ],
+    "revision_count": 1,
+    "task_plan": [
+      "estimate",
+      "finance"
+    ],
+    "data_conflicts": [
+      "刊登坪數 6 坪，但描述寫「約 8 坪」"
+    ],
+    "user_profile": {
+      "commute_address": "臺北市文山區指南路二段64號"
+    },
+    "finance_result": {
+      "monthly_cost": {
+        "rent_ntd": 9500,
+        "utilities_ntd": 1150,
+        "commute_ntd": 600,
+        "subsidy_ntd": -2000,
+        "total_ntd": 9250
+      },
+      "ranking": [
+        {
+          "listing_id": "this-listing",
+          "total_ntd": 9250
+        }
+      ]
+    }
+  }
+}

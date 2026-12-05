@@ -1,0 +1,170 @@
+{
+  "description": "正常輸入：政大周邊 6 筆獨立套房比較案例（手寫假資料），估價 9,000／9,300／9,700 元/月、信心 0.62，引用的特徵信心都 ≥ 0.5。預期：critic_verdict = \"approve\"，critic_notes = []，critic_feedback = []，critic_issue_count = 0，critic_history = [\"第 1 輪：approve — 全部檢核通過\"]。",
+  "graph": "3_critic",
+  "issues": [],
+  "offline_invoke": true,
+  "offline_expect": {
+    "critic_verdict": "approve",
+    "critic_issue_count": 0,
+    "critic_notes": []
+  },
+  "input": {
+    "location": [
+      24.9893,
+      121.5747
+    ],
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.8,
+        "source_photos": [
+          0,
+          1
+        ]
+      },
+      "area_ping": {
+        "value": 7.5,
+        "confidence": 0.6,
+        "source_photos": [
+          2,
+          3
+        ]
+      },
+      "renovation_level": {
+        "value": "新裝潢",
+        "confidence": 0.9,
+        "source_photos": [
+          2,
+          4,
+          5
+        ]
+      },
+      "housing_floor": {
+        "value": 4,
+        "confidence": 0.3,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": false,
+        "confidence": 0.55,
+        "source_photos": [
+          0
+        ]
+      },
+      "warnings": []
+    },
+    "comparables": [
+      {
+        "id": "lvr-wenshan-001",
+        "source": "實價登錄",
+        "rent": 9200,
+        "area_ping": 7.5,
+        "distance_m": 220,
+        "deal_date": "2026-09-15",
+        "building_age_years": 28,
+        "floor": 3,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9400,
+        "adjustment_notes": [
+          "屋齡較新 +2%"
+        ]
+      },
+      {
+        "id": "lvr-wenshan-002",
+        "source": "實價登錄",
+        "rent": 8800,
+        "area_ping": 7.0,
+        "distance_m": 350,
+        "deal_date": "2026-08-02",
+        "building_age_years": 35,
+        "floor": 4,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9100,
+        "adjustment_notes": [
+          "坪數較小 +3%"
+        ]
+      },
+      {
+        "id": "591-22391234",
+        "source": "591",
+        "rent": 9800,
+        "area_ping": 8.0,
+        "distance_m": 410,
+        "deal_date": "2026-10-20",
+        "building_age_years": 20,
+        "floor": 5,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9500,
+        "adjustment_notes": [
+          "有電梯 -3%"
+        ]
+      },
+      {
+        "id": "lvr-wenshan-003",
+        "source": "實價登錄",
+        "rent": 9000,
+        "area_ping": 7.8,
+        "distance_m": 480,
+        "deal_date": "2026-07-11",
+        "building_age_years": 30,
+        "floor": 2,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9050,
+        "adjustment_notes": []
+      },
+      {
+        "id": "591-22397777",
+        "source": "591",
+        "rent": 10500,
+        "area_ping": 9.0,
+        "distance_m": 520,
+        "deal_date": "2026-11-03",
+        "building_age_years": 12,
+        "floor": 7,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9700,
+        "adjustment_notes": [
+          "坪數較大 -5%",
+          "屋齡較新 -2%"
+        ]
+      },
+      {
+        "id": "lvr-wenshan-004",
+        "source": "實價登錄",
+        "rent": 8500,
+        "area_ping": 6.5,
+        "distance_m": 600,
+        "deal_date": "2026-06-28",
+        "building_age_years": 40,
+        "floor": 3,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9000,
+        "adjustment_notes": [
+          "坪數較小 +6%"
+        ]
+      }
+    ],
+    "estimate": {
+      "low": 9000,
+      "high": 9700,
+      "point": 9300,
+      "confidence": 0.62,
+      "cited_features": [
+        "building_type",
+        "area_ping",
+        "renovation_level"
+      ],
+      "cited_comparables": [
+        "lvr-wenshan-001",
+        "lvr-wenshan-002",
+        "591-22391234",
+        "lvr-wenshan-003",
+        "591-22397777",
+        "lvr-wenshan-004"
+      ],
+      "reasoning": "（假資料）6 筆政大周邊獨立套房，調整後租金 9,000～9,700 元/月",
+      "insufficient_sample": false
+    },
+    "revision_count": 0
+  }
+}

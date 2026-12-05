@@ -1,0 +1,36 @@
+{
+  "description": "邊界：模擬 #20 F2 修好後總控會組出的輸入——listing 由 Listing（開價 9,500、含水費）與估價組成，tenant 帶了通勤地點 commute_address（捷運科技大樓站附近）。目前行為：TenantProfile 沒有 commute_address 欄位，會被忽略；通勤成本仍是佔位值 0，finance_results[0].assumptions 有 status = \"placeholder\" 的 commute_monthly_cost（#20 FI2）。修正後預期：commute_address 被 geocode 並算出通勤成本（不為佔位值）。tenant 欄位名稱（commute_address）沿用報告彙整 interrupt 的 user_profile 格式，正式名稱待財務負責人確認。【限制 #20 FI3】5_finance 目前用 RentState 包裝，Studio 會丟掉 listings／tenant／assumptions，貼進去只會得到空輸出；請改用 validate_inputs.py --invoke 在本機直接呼叫 finance_node（見 README）。",
+  "graph": "5_finance",
+  "issues": [
+    "#20 FI2",
+    "#20 F2",
+    "#20 FI3"
+  ],
+  "offline_invoke": true,
+  "offline_expect": {
+    "finance_results.0.commute_monthly_cost": 0.0
+  },
+  "input": {
+    "listings": [
+      {
+        "listing_id": "this-listing",
+        "name": "政大萬壽路獨立套房",
+        "city": "臺北市",
+        "rent_monthly": 9500,
+        "fee_water": false,
+        "fee_electricity": true,
+        "fee_gas": true,
+        "mgmt_fee_monthly": 0
+      }
+    ],
+    "tenant": {
+      "student_category": "general",
+      "is_taipei_registered": true,
+      "occupants": 1,
+      "commute_address": "臺北市大安區復興南路二段（捷運科技大樓站）"
+    },
+    "assumptions": {
+      "month": 12
+    }
+  }
+}

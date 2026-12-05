@@ -30,3 +30,6 @@ Thumbs.db
 # AI agent 個人設定（團隊共用的是 AGENTS.md / .agents/ / .gemini/settings.json）
 CLAUDE.local.md
 .claude/settings.local.json
+
+# LangGraph Studio 測試輸入的產生結果（含照片 base64，見 backend/studio_inputs/README.md）
+backend/studio_inputs/_build/

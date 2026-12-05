@@ -1,0 +1,71 @@
+{
+  "description": "邊界：被 Critic 退回的第 2 輪（#17 N1）。上一輪 building_type 信心 0.40，critic_feedback 點名 target = \"features\"、field = \"building_type\"。目前行為：prompt 沒有帶入 critic_notes／critic_feedback，整份重看，building_type 信心多半不變，其他欄位也可能被改掉。修正後預期：只重新判斷 building_type 並說明依據哪幾張照片，其他欄位沿用輸入的 features。會呼叫 Gemini。",
+  "graph": "1_spatial",
+  "issues": [
+    "#17 N1"
+  ],
+  "photo_limit": 4,
+  "input": {
+    "photos": [
+      "@photo_set:data/raw/spatial_sample/set_2_old"
+    ],
+    "address": "臺北市文山區木柵路四段",
+    "location": [
+      24.9982,
+      121.5731
+    ],
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.4,
+        "source_photos": [
+          0
+        ]
+      },
+      "area_ping": {
+        "value": 8.0,
+        "confidence": 0.55,
+        "source_photos": [
+          1,
+          2
+        ]
+      },
+      "renovation_level": {
+        "value": "老舊",
+        "confidence": 0.85,
+        "source_photos": [
+          1,
+          3
+        ]
+      },
+      "housing_floor": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": false,
+        "confidence": 0.6,
+        "source_photos": [
+          0
+        ]
+      },
+      "warnings": []
+    },
+    "critic_verdict": "redo_features",
+    "critic_notes": [
+      "特徵「building_type」信心只有 0.40（低於 0.5），請重看照片確認"
+    ],
+    "critic_feedback": [
+      {
+        "target": "features",
+        "code": "low_feature_confidence",
+        "field": "building_type",
+        "comparable_ids": [],
+        "message": "特徵「building_type」信心只有 0.40（低於 0.5），請重看照片確認"
+      }
+    ],
+    "revision_count": 1,
+    "critic_issue_count": 1
+  }
+}

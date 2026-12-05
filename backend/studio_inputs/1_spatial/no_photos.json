@@ -1,0 +1,15 @@
+{
+  "description": "邊界：photos 為空陣列。預期：不呼叫 Gemini，直接回傳 features，其餘欄位皆為 null／信心 0，warnings = [\"未提供照片，無法進行空間鑑識\"]。可離線執行。",
+  "graph": "1_spatial",
+  "issues": [],
+  "offline_invoke": true,
+  "offline_expect": {
+    "features.warnings": [
+      "未提供照片，無法進行空間鑑識"
+    ]
+  },
+  "input": {
+    "photos": [],
+    "address": "臺北市文山區萬壽路"
+  }
+}

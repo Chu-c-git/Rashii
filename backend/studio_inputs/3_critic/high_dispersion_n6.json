@@ -1,0 +1,162 @@
+{
+  "description": "邊界：重現 591 實測（內湖 6 坪分租套房），比較案例混入 28、32 坪整層住家，區間 11,000～35,000、點估計 13,999、信心 0.2（比較案例為手寫假資料，數字對齊實測）。目前行為：critic_verdict = \"approve\"——因為信心很低，寬區間規則不觸發，也沒有離散度規則（#19 N6）。修正後預期：critic_verdict = \"redo_market\"，critic_feedback 含新的 code（例如 high_dispersion）。這份估價也可貼進 6_reporter/wide_interval_n4 測 #22 N4。",
+  "graph": "3_critic",
+  "issues": [
+    "#19 N6",
+    "#18 M3"
+  ],
+  "offline_invoke": true,
+  "offline_expect": {
+    "critic_verdict": "approve"
+  },
+  "input": {
+    "location": [
+      25.0838,
+      121.5945
+    ],
+    "listing": {
+      "source": "591",
+      "source_id": "22408110",
+      "rent_ntd": 20000,
+      "address": "臺北市內湖區內湖路二段",
+      "area_ping": 6.0,
+      "included_fees": [
+        "管理費"
+      ],
+      "service_fee": false
+    },
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.45,
+        "source_photos": [
+          0
+        ]
+      },
+      "area_ping": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "renovation_level": {
+        "value": "一般",
+        "confidence": 0.85,
+        "source_photos": [
+          1,
+          2
+        ]
+      },
+      "housing_floor": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "warnings": []
+    },
+    "comparables": [
+      {
+        "id": "lvr-neihu-101",
+        "source": "實價登錄",
+        "rent": 11000,
+        "area_ping": 6.0,
+        "distance_m": 180,
+        "deal_date": "2026-10-02",
+        "building_age_years": 25,
+        "floor": 3,
+        "room_type": "分租套房",
+        "adjusted_rent": 11000,
+        "adjustment_notes": []
+      },
+      {
+        "id": "lvr-neihu-102",
+        "source": "實價登錄",
+        "rent": 12500,
+        "area_ping": 7.0,
+        "distance_m": 260,
+        "deal_date": "2026-09-12",
+        "building_age_years": 22,
+        "floor": 4,
+        "room_type": "獨立套房",
+        "adjusted_rent": 12200,
+        "adjustment_notes": []
+      },
+      {
+        "id": "591-22401111",
+        "source": "591",
+        "rent": 13500,
+        "area_ping": 8.0,
+        "distance_m": 330,
+        "deal_date": "2026-11-01",
+        "building_age_years": 18,
+        "floor": 5,
+        "room_type": "獨立套房",
+        "adjusted_rent": 13000,
+        "adjustment_notes": []
+      },
+      {
+        "id": "lvr-neihu-103",
+        "source": "實價登錄",
+        "rent": 14000,
+        "area_ping": 9.5,
+        "distance_m": 420,
+        "deal_date": "2026-08-20",
+        "building_age_years": 30,
+        "floor": 2,
+        "room_type": "獨立套房",
+        "adjusted_rent": 13999,
+        "adjustment_notes": []
+      },
+      {
+        "id": "591-22402222",
+        "source": "591",
+        "rent": 28000,
+        "area_ping": 28.0,
+        "distance_m": 510,
+        "deal_date": "2026-10-15",
+        "building_age_years": 15,
+        "floor": 6,
+        "room_type": "整層住家",
+        "adjusted_rent": 29000,
+        "adjustment_notes": []
+      },
+      {
+        "id": "lvr-neihu-104",
+        "source": "實價登錄",
+        "rent": 35000,
+        "area_ping": 32.0,
+        "distance_m": 640,
+        "deal_date": "2026-07-30",
+        "building_age_years": 10,
+        "floor": 8,
+        "room_type": "整層住家",
+        "adjusted_rent": 35000,
+        "adjustment_notes": []
+      }
+    ],
+    "estimate": {
+      "low": 11000,
+      "high": 35000,
+      "point": 13999,
+      "confidence": 0.2,
+      "cited_features": [
+        "renovation_level"
+      ],
+      "cited_comparables": [
+        "lvr-neihu-101",
+        "lvr-neihu-102",
+        "591-22401111",
+        "lvr-neihu-103",
+        "591-22402222",
+        "lvr-neihu-104"
+      ],
+      "reasoning": "",
+      "insufficient_sample": false
+    },
+    "revision_count": 0
+  }
+}
