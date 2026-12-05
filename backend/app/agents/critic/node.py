@@ -2,8 +2,14 @@
 
 from langgraph.graph import END
 
-from app.agents.critic.rules import Issue, run_all_checks
-from app.agents.state import RentState
+from app.agents.critic.rules import run_all_checks
+from app.agents.state import (
+    Comparable,
+    CriticIssue,
+    PropertyFeatures,
+    RentEstimate,
+    RentState,
+)
 
 MAX_REVISIONS = 2
 
@@ -24,7 +30,10 @@ def critic_node(state: RentState) -> dict:
     """
     revision_count = state.get("revision_count", 0)
     round_no = revision_count + 1
-    estimate = state.get("estimate")
+    # Studio 或 API 直接輸入時，欄位會是 dict；統一轉成 Pydantic 物件再檢核
+    estimate = _as_model(state.get("estimate"), RentEstimate)
+    features = _as_model(state.get("features"), PropertyFeatures)
+    comparables = [_as_model(c, Comparable) for c in state.get("comparables") or []]
 
     if estimate is None:
         return _result("escalate", ["沒有收到估價結果，無法審查"], round_no, issue_count=None)
@@ -37,7 +46,7 @@ def critic_node(state: RentState) -> dict:
             issue_count=None,
         )
 
-    issues = run_all_checks(estimate, state.get("features"), state.get("comparables", []))
+    issues = run_all_checks(estimate, features, comparables)
     notes = [i.message for i in issues]
 
     if not issues:
@@ -50,8 +59,10 @@ def critic_node(state: RentState) -> dict:
             [f"已退回 {MAX_REVISIONS} 次仍有問題，以低信心輸出", *notes],
             round_no,
             issue_count=len(issues),
+            feedback=issues,
         )
-    if previous is not None and len(issues) >= previous:
+    # 只有真的退回過（revision_count ≥ 1）才比較「是否改善」；第一次審查沒有上一輪可比
+    if revision_count >= 1 and previous is not None and len(issues) >= previous:
         return _result(
             "escalate",
             [
@@ -60,10 +71,11 @@ def critic_node(state: RentState) -> dict:
             ],
             round_no,
             issue_count=len(issues),
+            feedback=issues,
         )
 
     verdict = "redo_features" if _has_target(issues, "features") else "redo_market"
-    result = _result(verdict, notes, round_no, issue_count=len(issues))
+    result = _result(verdict, notes, round_no, issue_count=len(issues), feedback=issues)
     result["revision_count"] = revision_count + 1
     return result
 
@@ -88,15 +100,30 @@ def route_after_critic(state: RentState) -> str:
     return END
 
 
-def _has_target(issues: list[Issue], target: str) -> bool:
+def _as_model(value, model):
+    """None 照舊；dict 轉成指定的 Pydantic 模型；已是模型就直接回傳。"""
+    if value is None or isinstance(value, model):
+        return value
+    return model.model_validate(value)
+
+
+def _has_target(issues: list[CriticIssue], target: str) -> bool:
     return any(i.target == target for i in issues)
 
 
-def _result(verdict: str, notes: list[str], round_no: int, issue_count: int | None) -> dict:
+def _result(
+    verdict: str,
+    notes: list[str],
+    round_no: int,
+    issue_count: int | None,
+    feedback: list[CriticIssue] | None = None,
+) -> dict:
+    """組成 Critic 的輸出；critic_feedback 是 critic_notes 的結構化版本。"""
     summary = "；".join(notes) if notes else "全部檢核通過"
     return {
         "critic_verdict": verdict,
         "critic_notes": notes,
+        "critic_feedback": feedback or [],
         "critic_history": [f"第 {round_no} 輪：{verdict} — {summary}"],
         "critic_issue_count": issue_count,
     }
