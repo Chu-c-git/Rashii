@@ -103,6 +103,30 @@ class RentEstimate(BaseModel):
 # escalate：無法再靠重估改善（達上限、沒有改善、樣本不足），以低信心輸出並交給使用者判斷
 CriticVerdict = Literal["approve", "redo_features", "redo_market", "escalate"]
 
+# Critic 結構化回傳的問題代碼；被退回的 Agent 依代碼決定要做什麼，不需 LLM 解讀
+CriticIssueCode = Literal[
+    "low_feature_confidence",  # 引用的特徵信心太低 → 空間鑑識重看 field
+    "missing_feature_value",  # 引用的特徵沒有值 → 空間鑑識重看 field
+    "unknown_feature",  # 引用了不存在的特徵 → 市場分析不要引用 field
+    "unknown_comparable",  # 引用了不存在的案例 → 市場分析排除 comparable_ids
+    "too_few_comparables",  # 案例不足 → 市場分析放寬查詢條件
+    "price_order",  # 下限 ≤ 點估計 ≤ 上限 不成立 → 市場分析修正
+    "width_confidence_mismatch",  # 區間很寬卻高信心 → 市場分析收斂區間或調低信心
+]
+
+
+class CriticIssue(BaseModel):
+    """Critic 發現的單一問題（結構化）。
+
+    被退回的 Agent 讀 target、code、field、comparable_ids 即可，不需 LLM 解讀。
+    """
+
+    target: Literal["features", "market"] = Field(description="由誰修正：空間鑑識或市場分析")
+    code: CriticIssueCode
+    field: str | None = Field(None, description="有問題的 PropertyFeatures 欄位名稱")
+    comparable_ids: list[str] = Field(default_factory=list, description="有問題的 Comparable.id")
+    message: str = Field(description="給人看的說明，與 critic_notes 相同")
+
 
 class RentState(TypedDict, total=False):
     """估價主圖的 State。行程管家與財務精算之後可以另開一張圖與自己的 State。"""
@@ -124,6 +148,8 @@ class RentState(TypedDict, total=False):
     critic_verdict: CriticVerdict | None
     # 本輪要修正的具體指示（覆寫）：被退回的 Agent 只需處理這一輪的問題
     critic_notes: list[str]
+    # 同一批問題的結構化版本（覆寫）：被退回的 Agent 讀這個即可，不需 LLM 解讀 critic_notes
+    critic_feedback: list[CriticIssue]
     # 每輪審查紀錄（累積）：用於最終報告的「審查紀錄」與判斷是否有改善
     critic_history: Annotated[list[str], operator.add]
     # 已退回次數，達 MAX_REVISIONS 時停止迴圈

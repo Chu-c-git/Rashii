@@ -174,3 +174,71 @@ def test_keeps_going_when_improving():
     )
     assert result["critic_verdict"] == "redo_market"
     assert result["revision_count"] == 2
+
+
+def test_accepts_plain_dict_input_like_studio():
+    """LangGraph Studio 手動輸入時欄位是 dict，Critic 也要能處理。"""
+    state = {
+        "features": make_features().model_dump(),
+        "comparables": [c.model_dump() for c in make_comparables()],
+        "estimate": make_estimate().model_dump(),
+        "revision_count": 0,
+    }
+    assert critic_node(state)["critic_verdict"] == "approve"
+
+
+def test_first_review_ignores_leftover_issue_count():
+    """第一次審查（還沒退回過）不應拿殘留的 critic_issue_count 判斷「沒有改善」。"""
+    result = critic_node(
+        make_state(features=make_features(building_conf=0.3), critic_issue_count=0)
+    )
+    assert result["critic_verdict"] == "redo_features"
+
+
+# ---------- 結構化回傳 critic_feedback ----------
+
+
+def test_feedback_codes_for_each_rule():
+    assert [i.code for i in check_cited_features(make_estimate(), make_features(0.3))] == [
+        "low_feature_confidence"
+    ]
+    assert [
+        i.code for i in check_cited_features(make_estimate(), make_features(renovation_value=None))
+    ] == ["missing_feature_value"]
+    assert [
+        i.code
+        for i in check_cited_features(make_estimate(cited_features=["pool"]), make_features())
+    ] == ["unknown_feature"]
+    assert [i.code for i in check_comparable_count(make_comparables(3))] == ["too_few_comparables"]
+    assert [i.code for i in check_price_order(make_estimate(low=17000))] == ["price_order"]
+    assert [
+        i.code
+        for i in check_width_vs_confidence(
+            make_estimate(low=10000, high=25000, point=16000, confidence=0.9)
+        )
+    ] == ["width_confidence_mismatch"]
+
+
+def test_feedback_carries_field_and_comparable_ids():
+    feature_issue = check_cited_features(make_estimate(), make_features(building_conf=0.3))[0]
+    assert feature_issue.field == "building_type"
+
+    comp_issue = check_cited_comparables(
+        make_estimate(cited_comparables=["c0", "ghost"]), make_comparables()
+    )[0]
+    assert comp_issue.code == "unknown_comparable"
+    assert comp_issue.comparable_ids == ["ghost"]
+
+
+def test_critic_outputs_feedback_matching_notes():
+    result = critic_node(
+        make_state(features=make_features(building_conf=0.3), comparables=make_comparables(3))
+    )
+    feedback = result["critic_feedback"]
+    assert [i.target for i in feedback] == ["features", "market"]
+    assert [i.code for i in feedback] == ["low_feature_confidence", "too_few_comparables"]
+    assert [i.message for i in feedback] == result["critic_notes"]
+
+
+def test_approve_has_empty_feedback():
+    assert critic_node(make_state())["critic_feedback"] == []
