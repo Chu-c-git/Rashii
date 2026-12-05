@@ -128,12 +128,30 @@ class CriticIssue(BaseModel):
     message: str = Field(description="給人看的說明，與 critic_notes 相同")
 
 
+class Listing(BaseModel):
+    """任務分派 Agent 整理出的物件刊登資料；兩種入口（591 網址、上傳照片）都轉成這個格式。"""
+
+    source: Literal["591", "user"] = Field(description="591：由網址擷取；user：使用者自行輸入")
+    source_id: str | None = Field(None, description="591 物件編號，例如 R22408110")
+    rent_ntd: int | None = Field(None, description="開價（元/月）")
+    address: str | None = None
+    area_ping: float | None = Field(None, description="刊登坪數（坪）；照片入口通常為 None")
+    included_fees: list[str] = Field(
+        default_factory=list, description="租金已包含的費用，例如 水、電、管理費"
+    )
+    service_fee: bool | None = Field(None, description="是否收仲介服務費")
+
+
 class RentState(TypedDict, total=False):
     """估價主圖的 State。行程管家與財務精算之後可以另開一張圖與自己的 State。"""
 
     # --- 使用者輸入 ---
     photos: list[str]
     address: str | None
+
+    # --- 任務分派 Agent（F1：放在 RentState，估價小圖與市場分析才拿得到）---
+    listing: Listing | None
+    location: list[float] | None  # [緯度, 經度]
 
     # --- 空間鑑識 Agent ---
     features: PropertyFeatures | None
@@ -164,20 +182,6 @@ class RentState(TypedDict, total=False):
 # ======================================================================
 
 
-class Listing(BaseModel):
-    """任務分派 Agent 整理出的物件刊登資料；兩種入口（591 網址、上傳照片）都轉成這個格式。"""
-
-    source: Literal["591", "user"] = Field(description="591：由網址擷取；user：使用者自行輸入")
-    source_id: str | None = Field(None, description="591 物件編號，例如 R22408110")
-    rent_ntd: int | None = Field(None, description="開價（元/月）")
-    address: str | None = None
-    area_ping: float | None = Field(None, description="刊登坪數（坪）；照片入口通常為 None")
-    included_fees: list[str] = Field(
-        default_factory=list, description="租金已包含的費用，例如 水、電、管理費"
-    )
-    service_fee: bool | None = Field(None, description="是否收仲介服務費")
-
-
 TaskName = Literal["estimate", "finance", "scheduler"]
 
 
@@ -197,9 +201,7 @@ class SupervisorState(RentState, total=False):
     schedule_request: dict | None  # 行程管家需要的 candidates / constraints；有值才排行程
     user_profile: dict | None  # 通勤地點、補貼身分等；財務精算使用
 
-    # --- 任務分派 Agent ---
-    listing: Listing | None
-    location: list[float] | None  # [緯度, 經度]
+    # --- 任務分派 Agent（listing、location 定義於 RentState）---
     data_conflicts: list[str]  # 刊登欄位彼此矛盾之處（只有 591 入口才有）
     task_plan: list[TaskName]
 
