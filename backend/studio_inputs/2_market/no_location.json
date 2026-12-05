@@ -1,0 +1,69 @@
+{
+  "description": "邊界：location = null（例如照片入口沒給地址，#16 D3 的下游）。預期：不查詢、不呼叫任何外部服務，直接 mark_insufficient：comparables = []，estimate.insufficient_sample = true、low/point/high = 0、confidence = 0，query_log 含「缺少有效目標座標，無法檢索鄰近比較案例」。可離線執行。",
+  "graph": "2_market",
+  "issues": [
+    "#16 D3"
+  ],
+  "offline_invoke": true,
+  "offline_expect": {
+    "estimate.insufficient_sample": true,
+    "estimate.point": 0,
+    "insufficient_sample": true,
+    "comparables": []
+  },
+  "input": {
+    "address": null,
+    "location": null,
+    "listing": {
+      "source": "user",
+      "source_id": null,
+      "rent_ntd": 9500,
+      "address": "臺北市文山區萬壽路",
+      "area_ping": null,
+      "included_fees": [
+        "水"
+      ],
+      "service_fee": null
+    },
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.8,
+        "source_photos": [
+          0,
+          1
+        ]
+      },
+      "area_ping": {
+        "value": 7.5,
+        "confidence": 0.6,
+        "source_photos": [
+          2,
+          3
+        ]
+      },
+      "renovation_level": {
+        "value": "新裝潢",
+        "confidence": 0.9,
+        "source_photos": [
+          2,
+          4,
+          5
+        ]
+      },
+      "housing_floor": {
+        "value": 4,
+        "confidence": 0.3,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": false,
+        "confidence": 0.55,
+        "source_photos": [
+          0
+        ]
+      },
+      "warnings": []
+    }
+  }
+}

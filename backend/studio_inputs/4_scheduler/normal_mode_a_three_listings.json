@@ -1,0 +1,71 @@
+{
+  "description": "正常輸入（模式 A：都還沒約）：2026-12-12（六）13:00–18:00 從政大出發，搭大眾運輸看 3 間：萬壽路獨立套房（房東 13:00–16:00）、捷運木柵站雅房（房東說「下午兩點到五點」，規則可解析為 14:00–17:00）、捷運景美站整層住家（必看，15:00–18:00）。物件編號用 demo- 開頭，避免誤查到真的 591 物件。預期：第一次執行停在 confirm 的 interrupt（type = \"confirm\"），recommendation.kind = \"base\"（全部排得進），landlord_drafts 有 3 則邀約草稿；resume {\"choice\": \"recommended\"} 後status = \"done\"，itinerary 3 站，ics 有 3 個 VEVENT。交通時間：有 MCP_URL 走 MCP；有 GOOGLE_MAPS_API_KEY 會呼叫 Google Routes（計費），否則用估算值。",
+  "graph": "4_scheduler",
+  "issues": [],
+  "input": {
+    "candidates": [
+      {
+        "listing_id": "demo-wanshou",
+        "title": "政大萬壽路獨立套房",
+        "location": [
+          24.9893,
+          121.5747
+        ],
+        "room_type": "獨立套房",
+        "window": [
+          "13:00",
+          "16:00"
+        ],
+        "asking_rent_ntd": 9500,
+        "estimated_rent_ntd": 9300
+      },
+      {
+        "listing_id": "demo-muzha",
+        "title": "木柵站雅房",
+        "location": [
+          24.9982,
+          121.5731
+        ],
+        "room_type": "雅房",
+        "availability_text": "下午兩點到五點",
+        "asking_rent_ntd": 6000,
+        "estimated_rent_ntd": 6200
+      },
+      {
+        "listing_id": "demo-jingmei",
+        "title": "景美站兩房整層",
+        "location": [
+          24.9928,
+          121.5409
+        ],
+        "room_type": "整層住家",
+        "window": [
+          "15:00",
+          "18:00"
+        ],
+        "must_see": true,
+        "asking_rent_ntd": 22000,
+        "estimated_rent_ntd": 21000
+      }
+    ],
+    "constraints": {
+      "start_location": [
+        24.9867,
+        121.576
+      ],
+      "start_address": "臺北市文山區指南路二段64號",
+      "date": "2026-12-12",
+      "available_from": "13:00",
+      "available_until": "18:00",
+      "mode": "transit",
+      "allow_taxi": true,
+      "allow_split_days": true,
+      "hourly_wage_ntd": 196
+    }
+  },
+  "resume": [
+    {
+      "choice": "recommended"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "description": "正常輸入：set_1_new 的 8 張新裝潢套房照片（webp data URL）。預期：回傳 features（PropertyFeatures），renovation_level 約為「新裝潢」且信心高（約 0.9），每個有值的欄位都有 source_photos。已知問題：area_ping、housing_floor、has_elevator 常為 null，同一組照片重跑 3 次 building_type 信心會在 0.4～0.8 跳動（#17 S3）；耗時約 15 秒（#17 S4）。對照組：把 @photo_set 換成 data/raw/spatial_sample/set_2_old（老舊公寓，只有 7 張），renovation_level 應為「老舊」或「一般」，兩組結果可分別貼進 2_market 比較屋況是否影響估價（#18 N5）。會呼叫 Gemini（需 GOOGLE_API_KEY、會計費）。",
+  "graph": "1_spatial",
+  "issues": [
+    "#17 S3",
+    "#17 S4",
+    "#18 N5"
+  ],
+  "photo_limit": 8,
+  "input": {
+    "photos": [
+      "@photo_set:data/raw/spatial_sample/set_1_new"
+    ]
+  }
+}

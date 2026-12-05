@@ -1,0 +1,13 @@
+{
+  "description": "錯誤：candidates 是字串、constraints 是字串（使用者把清單直接打成文字，#21 SC2）。此輸入刻意不符合 SchedulerState，驗證腳本會把它當成「預期失敗」。目前行為：enrich 執行 dict(constraints) 時丟 ValueError（dictionary update sequence…）；若只把 constraints 改回物件，則會在逐字元迭代 candidates 時丟 AttributeError。整張圖失敗（在總控圖中會變成 500）。修正後預期（修在總控的 schedule_input）：不進入行程管家，schedule_result 寫入錯誤說明，報告列為待確認。",
+  "graph": "4_scheduler",
+  "issues": [
+    "#21 SC2",
+    "#16 P1-8"
+  ],
+  "expect_schema_error": true,
+  "input": {
+    "candidates": "demo-wanshou, demo-muzha",
+    "constraints": "週六下午從政大出發"
+  }
+}

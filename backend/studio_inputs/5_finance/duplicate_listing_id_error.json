@@ -1,0 +1,34 @@
+{
+  "description": "錯誤：兩筆物件的 listing_id 重複。預期：run_finance 直接丟 ValueError（「listing_id 不可重複」），整個節點失敗——這是財務精算目前唯一會讓流程中斷的輸入錯誤，總控轉接（#20 F2）組 listings 時要確保 listing_id 唯一。【限制 #20 FI3】5_finance 目前用 RentState 包裝，Studio 會丟掉 listings／tenant／assumptions，貼進去只會得到空輸出；請改用 validate_inputs.py --invoke 在本機直接呼叫 finance_node（見 README）。",
+  "graph": "5_finance",
+  "issues": [
+    "#20 F2",
+    "#20 FI3"
+  ],
+  "offline_invoke": true,
+  "offline_expect": {
+    "__raises__": "ValueError"
+  },
+  "input": {
+    "listings": [
+      {
+        "listing_id": "this-listing",
+        "city": "臺北市",
+        "rent_monthly": 9500
+      },
+      {
+        "listing_id": "this-listing",
+        "city": "臺北市",
+        "rent_monthly": 6000
+      }
+    ],
+    "tenant": {
+      "student_category": "general",
+      "is_taipei_registered": true,
+      "occupants": 1
+    },
+    "assumptions": {
+      "month": 12
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "description": "邊界：只有租金與縣市（照片入口常見），房客資料是空的，也沒給 assumptions。預期：不丟例外，但這筆「無法排序」——補貼身分、是否設籍臺北市、頂樓加蓋、管理費都缺，net_monthly_cost = null，finance_ranking = []，finance_unranked 一筆（missing_info 含 subsidy.student_category、subsidy.is_taipei_registered、subsidy.is_self_reported_rooftop、cost.mgmt_fee_monthly）；assumptions 標記用電度數、夏月電價、同住人數等假設；finance_questions_for_landlord／finance_questions_for_tenant 列出要補問的問題。這代表 #20 F2 的轉接層若只傳開價，報告一定拿不到每月成本，需一併帶入 tenant。【限制 #20 FI3】5_finance 目前用 RentState 包裝，Studio 會丟掉 listings／tenant／assumptions，貼進去只會得到空輸出；請改用 validate_inputs.py --invoke 在本機直接呼叫 finance_node（見 README）。",
+  "graph": "5_finance",
+  "issues": [
+    "#20 FI3",
+    "#20 F2"
+  ],
+  "offline_invoke": true,
+  "offline_expect": {
+    "finance_ranking": [],
+    "finance_unranked.0.listing_id": "this-listing"
+  },
+  "input": {
+    "listings": [
+      {
+        "listing_id": "this-listing",
+        "name": "萬壽路套房（照片入口）",
+        "city": "臺北市",
+        "rent_monthly": 9500
+      }
+    ],
+    "tenant": {},
+    "assumptions": {}
+  }
+}

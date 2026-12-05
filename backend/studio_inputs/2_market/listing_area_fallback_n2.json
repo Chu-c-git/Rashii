@@ -1,0 +1,62 @@
+{
+  "description": "邊界：591 入口 6 坪分租套房（內湖），空間鑑識的 area_ping 為 null（#18 N2、M3）。目前行為：_extract_features 讀不到坪數，building_type 為「公寓」→ 房型推不出（None），不限房型查詢，比較案例混入 30 坪整層住家，區間很寬（591 實測 11,000～35,000、信心 0.2）。修正後預期：改用 listing.area_ping = 6 → 房型「獨立套房」，query_log 註明坪數來自刊登資料，區間寬度 ÷ 點估計明顯下降。會呼叫 MCP／Supabase。",
+  "graph": "2_market",
+  "issues": [
+    "#18 N2",
+    "#18 M3"
+  ],
+  "input": {
+    "address": "臺北市內湖區內湖路二段",
+    "location": [
+      25.0838,
+      121.5945
+    ],
+    "listing": {
+      "source": "591",
+      "source_id": "22408110",
+      "rent_ntd": 20000,
+      "address": "臺北市內湖區內湖路二段",
+      "area_ping": 6.0,
+      "included_fees": [
+        "管理費"
+      ],
+      "service_fee": false
+    },
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.45,
+        "source_photos": [
+          0
+        ]
+      },
+      "area_ping": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "renovation_level": {
+        "value": "一般",
+        "confidence": 0.85,
+        "source_photos": [
+          1,
+          2
+        ]
+      },
+      "housing_floor": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": null,
+        "confidence": 0.0,
+        "source_photos": []
+      },
+      "warnings": []
+    },
+    "data_conflicts": [
+      "刊登坪數 6 坪，但描述寫「約 8 坪」"
+    ]
+  }
+}

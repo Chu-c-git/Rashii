@@ -1,0 +1,80 @@
+{
+  "description": "邊界：被 Critic 退回（redo_market）的第 2 輪。critic_notes 用結構化 JSON 字串（exclude_ids + force_relax），parse_feedback 會走「零 LLM」解析：排除 lvr-wenshan-002、H3 圈數 +1。預期：query_log 第一筆為「依 Critic 回饋套用過濾：exclude_ids=['lvr-wenshan-002']…」，comparables 不含 lvr-wenshan-002。注意：Critic 實際產生的是中文 critic_notes 與結構化 critic_feedback，市場分析只讀 critic_notes（中文時會呼叫 Gemini 解析），不讀 critic_feedback——若把 critic_notes 換成 critic_feedback 裡的中文 message，就會走 LLM。會呼叫 MCP／Supabase。",
+  "graph": "2_market",
+  "issues": [
+    "#19 N6"
+  ],
+  "input": {
+    "address": "臺北市文山區萬壽路",
+    "location": [
+      24.9893,
+      121.5747
+    ],
+    "listing": {
+      "source": "user",
+      "source_id": null,
+      "rent_ntd": 9500,
+      "address": "臺北市文山區萬壽路",
+      "area_ping": null,
+      "included_fees": [
+        "水"
+      ],
+      "service_fee": null
+    },
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.8,
+        "source_photos": [
+          0,
+          1
+        ]
+      },
+      "area_ping": {
+        "value": 7.5,
+        "confidence": 0.6,
+        "source_photos": [
+          2,
+          3
+        ]
+      },
+      "renovation_level": {
+        "value": "新裝潢",
+        "confidence": 0.9,
+        "source_photos": [
+          2,
+          4,
+          5
+        ]
+      },
+      "housing_floor": {
+        "value": 4,
+        "confidence": 0.3,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": false,
+        "confidence": 0.55,
+        "source_photos": [
+          0
+        ]
+      },
+      "warnings": []
+    },
+    "critic_verdict": "redo_market",
+    "critic_notes": [
+      "{\"exclude_ids\": [\"lvr-wenshan-002\"], \"force_relax\": true}"
+    ],
+    "critic_feedback": [
+      {
+        "target": "market",
+        "code": "too_few_comparables",
+        "field": null,
+        "comparable_ids": [],
+        "message": "比較案例只有 4 筆（至少 5 筆），請放寬查詢條件，或標示樣本不足"
+      }
+    ],
+    "revision_count": 1,
+    "critic_issue_count": 1
+  }
+}

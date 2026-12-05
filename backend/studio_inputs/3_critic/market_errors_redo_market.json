@@ -1,0 +1,134 @@
+{
+  "description": "錯誤：市場分析的輸出有多個錯誤——價格順序錯（下限 9,800 > 點估計 9,300）、引用不存在的案例 lvr-ghost-999、引用不存在的特徵 monthly_rent、比較案例只有 4 筆（手寫假資料）。預期：critic_verdict = \"redo_market\"，revision_count = 1，critic_issue_count = 4，critic_feedback 的 code 依序為 unknown_feature、unknown_comparable、too_few_comparables、price_order，target 都是 \"market\"。",
+  "graph": "3_critic",
+  "issues": [],
+  "offline_invoke": true,
+  "offline_expect": {
+    "critic_verdict": "redo_market",
+    "revision_count": 1,
+    "critic_issue_count": 4,
+    "critic_feedback.0.code": "unknown_feature",
+    "critic_feedback.1.code": "unknown_comparable",
+    "critic_feedback.2.code": "too_few_comparables",
+    "critic_feedback.3.code": "price_order"
+  },
+  "input": {
+    "features": {
+      "building_type": {
+        "value": "公寓",
+        "confidence": 0.8,
+        "source_photos": [
+          0,
+          1
+        ]
+      },
+      "area_ping": {
+        "value": 7.5,
+        "confidence": 0.6,
+        "source_photos": [
+          2,
+          3
+        ]
+      },
+      "renovation_level": {
+        "value": "新裝潢",
+        "confidence": 0.9,
+        "source_photos": [
+          2,
+          4,
+          5
+        ]
+      },
+      "housing_floor": {
+        "value": 4,
+        "confidence": 0.3,
+        "source_photos": []
+      },
+      "has_elevator": {
+        "value": false,
+        "confidence": 0.55,
+        "source_photos": [
+          0
+        ]
+      },
+      "warnings": []
+    },
+    "comparables": [
+      {
+        "id": "lvr-wenshan-001",
+        "source": "實價登錄",
+        "rent": 9200,
+        "area_ping": 7.5,
+        "distance_m": 220,
+        "deal_date": "2026-09-15",
+        "building_age_years": 28,
+        "floor": 3,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9400,
+        "adjustment_notes": [
+          "屋齡較新 +2%"
+        ]
+      },
+      {
+        "id": "lvr-wenshan-002",
+        "source": "實價登錄",
+        "rent": 8800,
+        "area_ping": 7.0,
+        "distance_m": 350,
+        "deal_date": "2026-08-02",
+        "building_age_years": 35,
+        "floor": 4,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9100,
+        "adjustment_notes": [
+          "坪數較小 +3%"
+        ]
+      },
+      {
+        "id": "591-22391234",
+        "source": "591",
+        "rent": 9800,
+        "area_ping": 8.0,
+        "distance_m": 410,
+        "deal_date": "2026-10-20",
+        "building_age_years": 20,
+        "floor": 5,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9500,
+        "adjustment_notes": [
+          "有電梯 -3%"
+        ]
+      },
+      {
+        "id": "lvr-wenshan-003",
+        "source": "實價登錄",
+        "rent": 9000,
+        "area_ping": 7.8,
+        "distance_m": 480,
+        "deal_date": "2026-07-11",
+        "building_age_years": 30,
+        "floor": 2,
+        "room_type": "獨立套房",
+        "adjusted_rent": 9050,
+        "adjustment_notes": []
+      }
+    ],
+    "estimate": {
+      "low": 9800,
+      "high": 9700,
+      "point": 9300,
+      "confidence": 0.5,
+      "cited_features": [
+        "area_ping",
+        "monthly_rent"
+      ],
+      "cited_comparables": [
+        "lvr-wenshan-001",
+        "lvr-ghost-999"
+      ],
+      "reasoning": "",
+      "insufficient_sample": false
+    },
+    "revision_count": 0
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "description": "正常／衝突：591 網址＋使用者自己提供的開價 18,000 元/月與照片（#16 P1-7 的根因）。需要可連網（或 MCP_URL 指向 rashii-tools），且必須把 listing_url 換成目前仍在架上的 591 物件（範例編號 22408110 取自測試，可能已下架；下架時會 interrupt 並說「591 網址擷取失敗」）。目前行為：listing 直接採用 591 擷取結果，listing.rent_ntd = 591 開價（實測 20000），使用者的 18000 只留在 asking_rent_ntd，data_conflicts 不會記錄差異。修正後預期：listing.rent_ntd = 18000（使用者值優先），data_conflicts 多一筆開價不一致的說明。原 issue 的 resume 路徑（591 擷取成功但照片下載失敗 → interrupt → 補開價）不易在 Studio 穩定重現，這裡改成一開始就同時給 591 網址與使用者開價，驗證同一段覆蓋邏輯。",
+  "graph": "0_dispatcher",
+  "issues": [
+    "#16 P1-7"
+  ],
+  "photo_limit": 2,
+  "input": {
+    "listing_url": "https://rent.591.com.tw/22408110",
+    "photos": [
+      "@photo_set:data/raw/spatial_sample/set_1_new"
+    ],
+    "asking_rent_ntd": 18000
+  }
+}

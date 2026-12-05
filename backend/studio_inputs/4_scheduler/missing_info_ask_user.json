@@ -1,0 +1,58 @@
+{
+  "description": "邊界：缺出發地、其中一間物件沒有地址也沒有座標。預期：第一次停在 ask_user 的 interrupt（type = \"need_info\"），questions 含「請提供出發地點（地址或座標）。」與「請提供「萬芳醫院站套房」的地址或座標。」；resume 1 補座標（政大、捷運萬芳醫院站，用座標以免呼叫 Geocoding）→ 停在 confirm；resume 2 選推薦方案 → status = \"done\"。",
+  "graph": "4_scheduler",
+  "issues": [],
+  "input": {
+    "candidates": [
+      {
+        "listing_id": "demo-wanfang",
+        "title": "萬芳醫院站套房",
+        "room_type": "獨立套房",
+        "availability_text": "下午都可以",
+        "asking_rent_ntd": 8800,
+        "estimated_rent_ntd": 9000
+      },
+      {
+        "listing_id": "demo-muzha",
+        "title": "木柵站雅房",
+        "location": [
+          24.9982,
+          121.5731
+        ],
+        "room_type": "雅房",
+        "window": [
+          "14:00",
+          "17:00"
+        ],
+        "asking_rent_ntd": 6000,
+        "estimated_rent_ntd": 6200
+      }
+    ],
+    "constraints": {
+      "date": "2026-12-12",
+      "available_from": "13:00",
+      "available_until": "18:00"
+    }
+  },
+  "resume": [
+    {
+      "constraints": {
+        "start_location": [
+          24.9867,
+          121.576
+        ]
+      },
+      "candidates": {
+        "demo-wanfang": {
+          "location": [
+            24.9993,
+            121.5581
+          ]
+        }
+      }
+    },
+    {
+      "choice": "recommended"
+    }
+  ]
+}
