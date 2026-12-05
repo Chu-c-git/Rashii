@@ -6,8 +6,8 @@ from langgraph.types import Command
 
 from app.agents.dev_graphs import single_node_graph
 from app.agents.dispatcher.node import dispatcher_node, plan_tasks, read_a2a_input
-from app.agents.state import SupervisorState
-from app.tools.listing_extractor import parse_591_id
+from app.agents.state import Listing, SupervisorState
+from app.tools.listing_extractor import ListingFetchError, ParsedListing, parse_591_id
 
 PHOTO = "data:image/jpeg;base64,AAAA"
 
@@ -40,7 +40,12 @@ def test_a2a_json_message_is_read():
     assert "schedule_request" in inputs
 
 
-def test_591_url_interrupts_then_resumes_with_photos():
+def test_591_url_interrupts_then_resumes_with_photos(monkeypatch):
+    class FailingTools:
+        def fetch_listing(self, url):
+            raise ListingFetchError("模擬連線失敗")
+
+    monkeypatch.setattr("app.agents.dispatcher.node.get_listing_tools", lambda: FailingTools())
     g = single_node_graph("dispatcher", dispatcher_node, SupervisorState).builder.compile(
         checkpointer=InMemorySaver()
     )
@@ -51,4 +56,32 @@ def test_591_url_interrupts_then_resumes_with_photos():
     result = g.invoke(Command(resume={"photos": [PHOTO], "asking_rent_ntd": 19000}), config)
     assert result["photos"] == [PHOTO]
     assert result["listing"].rent_ntd == 19000
+    assert "estimate" in result["task_plan"]
+
+
+class FakeListingTools:
+    def __init__(self, photo_urls):
+        self.parsed = ParsedListing(
+            listing=Listing(source="591", source_id="R1", rent_ntd=20000, address="台北市內湖區"),
+            photo_urls=photo_urls,
+            conflicts=["租金不一致"],
+        )
+
+    def fetch_listing(self, url):
+        return self.parsed
+
+
+def test_591_injected_client_downloads_photos_and_skips_failures(monkeypatch):
+    def fake_download(urls):
+        assert urls == ["https://img/1.jpg", "https://img/2.jpg"]
+        return [PHOTO]  # 模擬第二張下載失敗被略過
+
+    monkeypatch.setattr("app.agents.dispatcher.node.download_photos", fake_download)
+    tools = FakeListingTools(["https://img/1.jpg", "https://img/2.jpg"])
+    result = dispatcher_node(
+        {"listing_url": "https://rent.591.com.tw/22413225"}, listing_tools=tools
+    )
+    assert result["photos"] == [PHOTO]
+    assert result["listing"].rent_ntd == 20000
+    assert result["data_conflicts"] == ["租金不一致"]
     assert "estimate" in result["task_plan"]
