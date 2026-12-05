@@ -5,7 +5,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
 from app.agents.scheduler.state import SchedulerState
-from app.agents.state import PropertyFeatures, RentEstimate, RentState
+from app.agents.state import Listing, PropertyFeatures, RentEstimate, RentState
 from app.agents.supervisor.graph import (
     build_supervisor_graph,
     make_estimate_node,
@@ -118,6 +118,25 @@ def test_estimate_rerun_does_not_reuse_previous_issue_count():
     b.add_edge("run", END)
     make_estimate_node(b.compile())({"photos": [PHOTO], "critic_issue_count": 1}, {})
     assert seen == [None]
+
+
+def test_estimate_subgraph_receives_location_and_listing():
+    """F1：任務分派算出的座標與刊登資料要能進到估價小圖，市場分析才找得到比較案例。"""
+    seen = []
+
+    def run(state: RentState) -> dict:
+        seen.append((state.get("location"), state.get("listing")))
+        return {"critic_verdict": "approve"}
+
+    b = StateGraph(RentState)
+    b.add_node("run", run)
+    b.add_edge(START, "run")
+    b.add_edge("run", END)
+    listing = Listing(source="user", rent_ntd=15000, address="台北市文山區指南路二段64號")
+    make_estimate_node(b.compile())(
+        {"photos": [PHOTO], "location": [24.987, 121.576], "listing": listing}, {}
+    )
+    assert seen == [([24.987, 121.576], listing)]
 
 
 def test_unimplemented_finance_goes_to_pending():
