@@ -224,6 +224,8 @@ def test_internal_listing_id_is_shown_as_address():
         }
     )
     paused = paused_value(result)
-    shown = str(paused["landlord_drafts"]) + str(paused["assumptions"]) + str(result["trace"])
-    assert "this-listing" not in shown
-    assert "臺北市文山區萬壽路" in str(paused["landlord_drafts"])
+    # 只檢查使用者看得到的文字；listing_id 欄位本身是給程式對應用的，保留內部代號
+    shown = [d["text"] for d in paused["landlord_drafts"]]
+    shown += paused["assumptions"] + [step["detail"] for step in result["trace"]]
+    assert not any("this-listing" in text for text in shown)
+    assert "臺北市文山區萬壽路" in paused["landlord_drafts"][0]["text"]
