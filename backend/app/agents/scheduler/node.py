@@ -28,6 +28,7 @@ from app.agents.scheduler.alternatives import (
 from app.agents.scheduler.finance_channel import FinanceReviewer, get_finance_reviewer
 from app.agents.scheduler.language import interpret_landlord_reply, interpret_request
 from app.agents.scheduler.memory import PreferenceMemory, get_preference_memory
+from app.agents.scheduler.request_check import check_schedule_request
 from app.agents.scheduler.state import AgentMessage, CandidateInput, SchedulerState, TraceStep
 from app.agents.scheduler.time_parser import parse_availability, parse_with_llm
 from app.agents.scheduler.tool_client import SchedulingTools, get_scheduling_tools
@@ -196,6 +197,24 @@ def _lookup_listing(
     except RepositoryError:
         notes.append(f"資料庫暫時無法查詢「{title}」，改用你提供的資料。")
     return updated
+
+
+def validate_node(state: SchedulerState) -> dict:
+    """先檢查輸入格式：格式錯的不硬排，直接告訴使用者哪個欄位錯；缺資料則留給後面處理。"""
+    request, errors = check_schedule_request(
+        {"candidates": state.get("candidates"), "constraints": state.get("constraints")}
+    )
+    if errors:
+        return {
+            "status": "invalid_request",
+            "errors": errors,
+            "trace": _step("validate", "感知", f"輸入格式有 {len(errors)} 處錯誤，請修正後再試。"),
+        }
+    return {"candidates": request["candidates"], "constraints": request["constraints"]}
+
+
+def route_after_validate(state: SchedulerState) -> str:
+    return "end" if state.get("status") == "invalid_request" else "interpret"
 
 
 def interpret_node(state: SchedulerState) -> dict:

@@ -203,3 +203,12 @@ def test_user_can_cancel():
     final = graph.invoke(Command(resume={"cancel": True}), config)
     assert final["status"] == "cancelled"
     assert "itinerary" not in final
+
+
+def test_invalid_input_stops_before_planning():
+    _, _, result = start_run(
+        {"constraints": {"available_from": "下午"}, "candidates": [{"listing_id": "A"}]}
+    )
+    assert result["status"] == "invalid_request"
+    assert "__interrupt__" not in result
+    assert any("available_from「下午」" in e for e in result["errors"])

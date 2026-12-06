@@ -97,4 +97,7 @@ class SchedulerState(TypedDict, total=False):
     # --- 最終輸出 ---
     itinerary: list[dict]  # [{day, listing_id, title, start, end}]
     ics: str  # 行事曆檔內容（有提供 date 時才產生）
-    status: Literal["need_info", "awaiting_confirmation", "done", "cancelled", "gave_up"]
+    status: Literal[
+        "invalid_request", "need_info", "awaiting_confirmation", "done", "cancelled", "gave_up"
+    ]
+    errors: list[str]  # 輸入格式錯誤（status 為 invalid_request 時）
