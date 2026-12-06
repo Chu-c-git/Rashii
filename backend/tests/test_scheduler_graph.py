@@ -212,3 +212,18 @@ def test_invalid_input_stops_before_planning():
     assert result["status"] == "invalid_request"
     assert "__interrupt__" not in result
     assert any("available_from「下午」" in e for e in result["errors"])
+
+
+def test_internal_listing_id_is_shown_as_address():
+    _, _, result = start_run(
+        {
+            "constraints": {"start_location": START},
+            "candidates": [
+                {"listing_id": "this-listing", "address": "臺北市文山區萬壽路", "location": NEAR}
+            ],
+        }
+    )
+    paused = paused_value(result)
+    shown = str(paused["landlord_drafts"]) + str(paused["assumptions"]) + str(result["trace"])
+    assert "this-listing" not in shown
+    assert "臺北市文山區萬壽路" in str(paused["landlord_drafts"])

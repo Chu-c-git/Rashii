@@ -89,8 +89,15 @@ def _step(node: str, stage: str, detail: str) -> list[TraceStep]:
     return [{"node": node, "stage": stage, "detail": detail}]
 
 
+INTERNAL_IDS = {"this-listing"}  # 總控圖給「本次分析物件」的內部代號，不顯示給使用者
+
+
 def _title(candidate: CandidateInput) -> str:
-    return candidate.get("title") or candidate["listing_id"]
+    if candidate.get("title"):
+        return candidate["title"]
+    if candidate["listing_id"] in INTERNAL_IDS:
+        return candidate.get("address") or "本物件"
+    return candidate["listing_id"]
 
 
 def _priority(candidate: CandidateInput) -> tuple[int, str]:

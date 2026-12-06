@@ -1,5 +1,5 @@
 {
-  "description": "錯誤：candidates 是字串、constraints 是字串（使用者把清單直接打成文字，#21 SC2）。此輸入刻意不符合 SchedulerState，驗證腳本會把它當成「預期失敗」。目前行為：enrich 執行 dict(constraints) 時丟 ValueError（dictionary update sequence…）；若只把 constraints 改回物件，則會在逐字元迭代 candidates 時丟 AttributeError。整張圖失敗（在總控圖中會變成 500）。修正後預期（修在總控的 schedule_input）：不進入行程管家，schedule_result 寫入錯誤說明，報告列為待確認。",
+  "description": "錯誤：candidates 是字串、constraints 是字串（使用者把清單直接打成文字，#21 SC2）。此輸入刻意不符合 SchedulerState，驗證腳本會把它當成「預期失敗」；Studio 表單若擋下，請切到 JSON 模式貼上。已修正：行程管家第一個節點 validate 檢查格式，直接結束並回傳 status=\"invalid_request\" 與逐欄的 errors（例如「candidates 要是物件清單」「constraints 要是條件資料」），不再丟例外；從總控圖進來時，轉接節點同樣不執行行程管家，schedule_result 寫入 {\"status\": \"invalid_request\", \"errors\": [...]}。",
   "graph": "4_scheduler",
   "issues": [
     "#21 SC2",
