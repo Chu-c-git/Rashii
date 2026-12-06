@@ -487,9 +487,11 @@ def plan_node(state: SchedulerState, tools: SchedulingTools | None = None) -> di
         allow_split_days=constraints["allow_split_days"],
         tools=tools or get_scheduling_tools(),
         departure_time=_departure_time(constraints),
+        titles={c["listing_id"]: _title(c) for c in state.get("candidates") or []},
     )
     plan = plan_trip(req)
     base = plan.base
+    conflict_names = "、".join(req.titles.get(x, x) for x in base.conflicts)
     if base.feasible:
         detail = (
             f"排出路線：{len(base.order)} 間全部排得進，交通共 {base.total_travel_minutes} 分鐘。"
@@ -497,11 +499,11 @@ def plan_node(state: SchedulerState, tools: SchedulingTools | None = None) -> di
     elif plan.alternatives:
         best = plan.alternatives[0]
         detail = (
-            f"{'、'.join(base.conflicts)} 排不進；試算 {len(plan.alternatives)} 個替代方案，"
+            f"{conflict_names} 排不進；試算 {len(plan.alternatives)} 個替代方案，"
             f"代價最低的是「{best.summary}」（約 {round(best.cost.total_ntd):,} 元）。"
         )
     else:
-        detail = f"{'、'.join(base.conflicts)} 排不進，也找不到可行的替代方案。"
+        detail = f"{conflict_names} 排不進，也找不到可行的替代方案。"
     return {
         "plan": asdict(plan),
         "sensitivity": reschedule_sensitivity(plan, req.hourly_wage_ntd),
@@ -526,6 +528,8 @@ def negotiate_node(state: SchedulerState, finance: FinanceReviewer | None = None
         return {"negotiation_outcome": "none"}
 
     listing_id = to_review[0]
+    titles = {c["listing_id"]: _title(c) for c in state.get("candidates") or []}
+    name = titles.get(listing_id, listing_id)
     proposal: AgentMessage = {
         "sender": "scheduler",
         "receiver": "finance",
@@ -535,16 +539,16 @@ def negotiate_node(state: SchedulerState, finance: FinanceReviewer | None = None
             "alternative": best["kind"],
             "drop_cost_ntd": round(state["plan"]["listing_values_ntd"][listing_id]),
         },
-        "reason": f"時段衝突，總代價最低的方案（{best['summary']}）需要放棄 {listing_id}。",
+        "reason": f"時段衝突，總代價最低的方案（{best['summary']}）需要放棄「{name}」。",
     }
     reply = (finance or get_finance_reviewer()).review(proposal, state.get("candidates") or [])
     rounds = state.get("negotiation_rounds", 0) + 1
     if reply["performative"] == "reject":
         protected.append(listing_id)
     verdict = "反對" if reply["performative"] == "reject" else "同意"
-    detail = f"提議剔除 {listing_id}，徵詢財務精算 Agent → {verdict}：{reply['reason']}"
+    detail = f"提議剔除「{name}」，徵詢財務精算 Agent → {verdict}：{reply['reason']}"
     if reply["performative"] == "reject":
-        detail += f" 因此保留 {listing_id}，重新排程。"
+        detail += f" 因此保留「{name}」，重新排程。"
     return {
         "agent_messages": [proposal, reply],
         "protected": protected,

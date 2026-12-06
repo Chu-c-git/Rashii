@@ -229,3 +229,83 @@ def test_internal_listing_id_is_shown_as_address():
     shown += paused["assumptions"] + [step["detail"] for step in result["trace"]]
     assert not any("this-listing" in text for text in shown)
     assert "臺北市文山區萬壽路" in paused["landlord_drafts"][0]["text"]
+
+
+STUDIO_START = [24.9867, 121.576]
+DAY = {
+    "start_location": STUDIO_START,
+    "date": "2026-12-12",
+    "available_from": "13:00",
+    "available_until": "18:00",
+    "hourly_wage_ntd": 196,
+}
+
+
+def test_mode_a_itinerary_uses_the_same_times_as_the_invitations():
+    graph, config, result = start_run(
+        {
+            "constraints": DAY,
+            "candidates": [
+                {
+                    "listing_id": "demo-wanshou",
+                    "title": "萬壽路套房",
+                    "location": [24.9893, 121.5747],
+                    "room_type": "獨立套房",
+                    "window": ["13:00", "16:00"],
+                },
+                {
+                    "listing_id": "demo-jingmei",
+                    "title": "景美站整層",
+                    "location": [24.9928, 121.5409],
+                    "room_type": "整層住家",
+                    "window": ["15:00", "18:00"],
+                },
+            ],
+        }
+    )
+    drafts = {d["listing_id"]: d["text"] for d in paused_value(result)["landlord_drafts"]}
+    final = graph.invoke(Command(resume={"choice": "recommended"}), config)
+    for stop in final["itinerary"]:
+        assert int(stop["start"][-2:]) % 5 == 0  # 取整到 5 分鐘
+        assert f"請問 {stop['start']} 方便嗎" in drafts[stop["listing_id"]]
+
+
+def test_user_facing_text_uses_titles_not_ids():
+    _, _, result = start_run(
+        {
+            "constraints": DAY,
+            "candidates": [
+                {
+                    "listing_id": "demo-wanshou",
+                    "title": "政大萬壽路獨立套房",
+                    "location": [24.9893, 121.5747],
+                    "appointment": "14:00",
+                    "monthly_cost_ntd": 11200,
+                },
+                {
+                    "listing_id": "demo-gongguan",
+                    "title": "公館站獨立套房",
+                    "location": [25.0147, 121.5343],
+                    "appointment": "14:10",
+                    "monthly_cost_ntd": 10200,
+                },
+                {
+                    "listing_id": "demo-techbldg",
+                    "title": "科技大樓站分租套房",
+                    "location": [25.0262, 121.5436],
+                    "appointment": "14:20",
+                    "monthly_cost_ntd": 9800,
+                },
+            ],
+        }
+    )
+    paused = paused_value(result)
+    shown = [a["summary"] for a in paused["alternatives"]]
+    shown += [m["reason"] for m in paused["agent_messages"]]
+    shown += [step["detail"] for step in result["trace"]]
+    assert paused["alternatives"]  # 確實排不進、有替代方案
+    assert not any("demo-" in text for text in shown)
+    split = [a for a in paused["alternatives"] if a["kind"] == "split_days"]
+    plan_split = [a for a in result["plan"]["alternatives"] if a["kind"] == "split_days"]
+    if plan_split and plan_split[0]["second_day"]["conflicts"]:
+        assert "兩天都排不進" in split[0]["summary"]  # 改天也排不進的物件要講清楚
