@@ -8,9 +8,9 @@ API key 只存在後端：不寫入結果、不寫入 reason。
 座標一律 (lat, lng)（緯度, 經度）。
 """
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
-import math
 from typing import Literal
 
 from app.tools.maps import GoogleMapsClient, LatLng, MapsError, TravelMode, _cache_key
