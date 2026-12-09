@@ -1,5 +1,5 @@
 {
-  "description": "邊界：模擬總控圖 listing_candidate 對照片入口產生的候選物件（#21 SC1）：listing_id = \"this-listing\"、沒有 title、沒有房型，另加一間使用者列的木柵站雅房。目前行為：confirm interrupt 的 landlord_drafts 會出現「您好，我對您刊登的「this-listing」很有興趣…」，trace／assumptions 也會出現 this-listing。修正後預期：title 為地址（或「本物件」），使用者看得到的文字不含 this-listing。resume 選推薦方案後 itinerary 的 title 同樣檢查。",
+  "description": "邊界：模擬總控圖 listing_candidate 對照片入口產生的候選物件（#21 SC1）：listing_id = \"this-listing\"、沒有 title、沒有房型，另加一間使用者列的木柵站雅房。已修正：沒有 title 時，行程管家以地址（臺北市文山區萬壽路）稱呼這間物件，沒有地址則稱「本物件」；confirm interrupt 的 landlord_drafts、assumptions、trace 都不應出現 this-listing。resume 選推薦方案後，itinerary 的 title 與 ics 的 SUMMARY 同樣檢查。（從總控圖進來時，listing_candidate 也會直接帶入 title。）",
   "graph": "4_scheduler",
   "issues": [
     "#21 SC1"

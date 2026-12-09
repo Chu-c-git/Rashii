@@ -60,6 +60,7 @@ class TripRequest:
     allow_split_days: bool = True  # 使用者是否能改天再來（例如這週只有週六有空就不行）
     tools: SchedulingTools | None = None  # 排程工具（MCP 或本機版），None 時用本機版
     departure_time: str | None = None  # 出發時間（RFC 3339），查大眾運輸班次用；None 為查詢當下
+    titles: dict[str, str] = field(default_factory=dict)  # 物件編號 → 給使用者看的名稱
 
 
 @dataclass
@@ -135,8 +136,9 @@ def _taxi_fare_for_route(req: TripRequest, result: ScheduleResult) -> int:
     )
 
 
-def _names(listing_ids: list[str]) -> str:
-    return "、".join(listing_ids)
+def _names(listing_ids: list[str], titles: dict[str, str] | None = None) -> str:
+    """方案說明是給使用者看的：有名稱就用名稱，沒有才用物件編號。"""
+    return "、".join((titles or {}).get(lid, lid) for lid in listing_ids)
 
 
 def _reschedule_total(
@@ -189,7 +191,18 @@ def plan_trip(req: TripRequest) -> TripPlan:
     base = _solve(req, visits, req.mode)
     values = _listing_values(req)
     if base.feasible:
+        # 還沒約時間的物件：建議時間取整到 5 分鐘並重新驗證，讓行程表與給房東的邀約時間一致
+        open_slots = {
+            v.listing_id: base.arrival[v.listing_id]
+            for v in visits
+            if v.earliest != v.latest and v.listing_id in base.arrival
+        }
+        if open_slots:
+            rounded, _ = _round_suggestions(req, visits, base, open_slots)
+            if rounded.feasible:
+                base = rounded
         return TripPlan(base=base, alternatives=[], listing_values_ntd=values)
+    names = req.titles
 
     base_fare = _mode_fare(req.mode, len(base.order))
     wage = req.hourly_wage_ntd
@@ -199,7 +212,7 @@ def plan_trip(req: TripRequest) -> TripPlan:
     alternatives.append(
         Alternative(
             kind="drop",
-            summary=f"不看 {_names(base.conflicts)}，其餘照原本的交通方式排。",
+            summary=f"不看 {_names(base.conflicts, names)}，其餘照原本的交通方式排。",
             schedule=base,
             cost=score_alternative(0, 0, wage, dropped_value_ntd=_dropped_value(values, base)),
         )
@@ -210,7 +223,7 @@ def plan_trip(req: TripRequest) -> TripPlan:
         taxi = _solve(req, visits, "driving")
         if _dropped_value(values, taxi) < _dropped_value(values, base):
             fare = _taxi_fare_for_route(req, taxi)
-            dropped_note = f"，仍需放棄 {_names(taxi.conflicts)}" if taxi.conflicts else ""
+            dropped_note = f"，仍需放棄 {_names(taxi.conflicts, names)}" if taxi.conflicts else ""
             alternatives.append(
                 Alternative(
                     kind="taxi",
@@ -242,7 +255,9 @@ def plan_trip(req: TripRequest) -> TripPlan:
     if suggestions:
         moved, suggestions = _round_suggestions(req, widened, moved, suggestions)
     if suggestions:
-        text = "、".join(f"{lid} 改約 {minute_to_hhmm(t)}" for lid, t in suggestions.items())
+        text = "、".join(
+            f"{names.get(lid, lid)} 改約 {minute_to_hhmm(t)}" for lid, t in suggestions.items()
+        )
         alternatives.append(
             Alternative(
                 kind="reschedule",
@@ -276,7 +291,14 @@ def plan_trip(req: TripRequest) -> TripPlan:
         alternatives.append(
             Alternative(
                 kind="split_days",
-                summary=f"今天先看排得進的，{_names(second.order)} 改天再看。",
+                summary=(
+                    f"今天先看排得進的，{_names(second.order, names)} 改天再看"
+                    + (
+                        f"；{_names(second.conflicts, names)} 兩天都排不進，只能放棄。"
+                        if second.conflicts
+                        else "。"
+                    )
+                ),
                 schedule=base,
                 second_day=second,
                 cost=score_alternative(

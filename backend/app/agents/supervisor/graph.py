@@ -22,6 +22,7 @@ from app.agents.graph import graph as estimate_graph
 from app.agents.reporter.checks import field_of
 from app.agents.reporter.node import reporter_node
 from app.agents.scheduler.graph import scheduler_graph
+from app.agents.scheduler.request_check import check_schedule_request
 from app.agents.state import RentState, SupervisorState
 from app.tools.maps import GoogleMapsClient
 
@@ -66,9 +67,13 @@ def listing_candidate(state: SupervisorState) -> dict:
     """把這次分析的物件轉成行程管家的 CandidateInput。"""
     listing = state.get("listing")
     estimate = state.get("estimate")
-    candidate = {"listing_id": field_of(listing, "source_id") or "this-listing"}
+    source_id = field_of(listing, "source_id")
+    address = field_of(listing, "address")
+    candidate = {"listing_id": source_id or "this-listing"}
     optional = {
-        "address": field_of(listing, "address"),
+        # 照片入口沒有 591 編號：名稱用地址，沒有地址就叫「本物件」，不顯示內部代號 this-listing
+        "title": address or (None if source_id else "本物件"),
+        "address": address,
         "location": state.get("location"),
         "asking_rent_ntd": field_of(listing, "rent_ntd"),
         "estimated_rent_ntd": field_of(estimate, "point"),
@@ -96,7 +101,10 @@ def make_scheduler_node(subgraph) -> Callable:
     """行程管家轉接節點。子圖的 interrupt 由總控圖的 checkpointer 處理。"""
 
     def scheduler(state: SupervisorState, config) -> dict:
-        result = subgraph.invoke(schedule_input(state), config)
+        request, errors = check_schedule_request(state.get("schedule_request"))
+        if errors:  # 格式錯：不執行行程管家，依 state.py 約定回報給報告彙整
+            return {"schedule_result": {"status": "invalid_request", "errors": errors}}
+        result = subgraph.invoke(schedule_input({**state, "schedule_request": request}), config)
         return {"schedule_result": {k: result[k] for k in SCHEDULE_KEYS if k in result}}
 
     return scheduler

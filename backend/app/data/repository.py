@@ -187,6 +187,10 @@ class SupabaseRentalRepository:
         return sorted(found, key=lambda r: r["distance_m"])
 
     def get_listing(self, listing_id: str) -> ListingInfo | None:
+        # 591 物件編號可能寫成 R22408110（網址上的格式），資料庫存的是數字部分
+        listing_id = str(listing_id).strip().removeprefix("R").removeprefix("r")
+        if not listing_id.isdigit():
+            return None  # 不是 591 編號（例如總控圖的 this-listing）就不查
         rows = self._get(
             "rental591",
             "listings",

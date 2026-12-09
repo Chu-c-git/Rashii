@@ -26,7 +26,9 @@ from app.tools.route_solver import minute_to_hhmm
 
 router = APIRouter(prefix="/schedule", tags=["schedule"])
 
-Status = Literal["need_info", "awaiting_confirmation", "done", "cancelled", "gave_up"]
+Status = Literal[
+    "invalid_request", "need_info", "awaiting_confirmation", "done", "cancelled", "gave_up"
+]
 Choice = Literal["recommended", "base", "taxi", "drop", "reschedule", "split_days"]
 
 
@@ -165,6 +167,9 @@ class ScheduleResponse(BaseModel):
     thread_id: str
     status: Status
     notice: str | None = Field(None, description="需要使用者注意的提示，例如看不懂房東的回覆")
+    errors: list[str] = Field(
+        default_factory=list, description="invalid_request 時：哪些欄位格式不對、該怎麼改"
+    )
     trace: list[TraceStepOut] = Field(
         default_factory=list, description="行程管家每一步的判斷（Agent 的思考過程）"
     )
@@ -225,6 +230,7 @@ def _respond(graph, thread_id: str, result: dict) -> ScheduleResponse:
         return ScheduleResponse(
             thread_id=thread_id,
             status=result.get("status", "done"),
+            errors=result.get("errors", []),
             trace=trace,
             assumptions=result.get("assumptions", []),
             start=start,
