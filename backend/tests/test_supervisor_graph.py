@@ -5,7 +5,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
 from app.agents.scheduler.state import SchedulerState
-from app.agents.state import Listing, PropertyFeatures, RentEstimate, RentState
+from app.agents.state import CriticIssue, Listing, PropertyFeatures, RentEstimate, RentState
 from app.agents.supervisor.graph import (
     build_supervisor_graph,
     make_estimate_node,
@@ -105,19 +105,57 @@ def test_estimate_history_is_not_duplicated():
     assert result["critic_history"] == ["第 1 次估價：approve"]
 
 
-def test_estimate_rerun_does_not_reuse_previous_issue_count():
+def test_estimate_rerun_resets_critic_state():
+    """N3：report 退回重估是新一輪審查，不能沿用上一輪的退回次數、意見與判決。"""
     seen = []
 
     def run(state: RentState) -> dict:
-        seen.append(state.get("critic_issue_count"))
-        return {"critic_verdict": "approve", "critic_issue_count": 0}
+        seen.append(
+            {
+                k: state.get(k)
+                for k in (
+                    "critic_issue_count",
+                    "revision_count",
+                    "critic_notes",
+                    "critic_feedback",
+                    "critic_verdict",
+                )
+            }
+        )
+        return {"critic_verdict": "approve"}
 
     b = StateGraph(RentState)
     b.add_node("run", run)
     b.add_edge(START, "run")
     b.add_edge("run", END)
-    make_estimate_node(b.compile())({"photos": [PHOTO], "critic_issue_count": 1}, {})
-    assert seen == [None]
+
+    # 模擬上一輪已退回到上限的殘留狀態
+    leftover = {
+        "photos": [PHOTO],
+        "critic_issue_count": 1,
+        "revision_count": 2,
+        "critic_notes": ["上一輪的意見"],
+        "critic_feedback": [
+            CriticIssue(
+                target="features",
+                code="low_feature_confidence",
+                field="building_type",
+                message="上一輪的意見",
+            )
+        ],
+        "critic_verdict": "escalate",
+    }
+    make_estimate_node(b.compile())(leftover, {})
+
+    assert seen == [
+        {
+            "critic_issue_count": None,
+            "revision_count": 0,
+            "critic_notes": [],
+            "critic_feedback": [],
+            "critic_verdict": None,
+        }
+    ]
 
 
 def test_estimate_subgraph_receives_location_and_listing():
@@ -179,6 +217,8 @@ def test_photo_gap_reruns_estimate_at_most_once():
     assert len(f) == 2  # 估價重跑後，財務跟著重跑
     assert "請補熱水器照片" in result["pending_confirmations"]  # 第二次不再退回
     assert "__interrupt__" not in result
+    # N3：兩輪估價後歷程各一筆，不重複
+    assert result["critic_history"] == ["第 1 次估價：approve", "第 2 次估價：approve"]
 
 
 def test_user_skips_gap_question_finishes_with_pending():
