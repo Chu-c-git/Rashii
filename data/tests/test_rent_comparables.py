@@ -284,3 +284,8 @@ def test_run_writes_nothing_when_any_source_is_empty(monkeypatch):
     with pytest.raises(RuntimeError, match="rental591 沒有任何有效紀錄"):
         build_comparables.run(dry_run=False)
     assert client.calls == []
+
+
+def test_listings_to_comparables_treats_zero_coords_as_missing():
+    df = comparables.listings_to_comparables([_listing(post_id=10, lat=0.0, lng=0.0)])
+    assert df.iloc[0]["h3_r10"] is None

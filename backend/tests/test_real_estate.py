@@ -4,13 +4,16 @@ from datetime import date
 
 import pytest
 
+from app.data.repository import SupabaseRentalRepository
 from app.tools.real_estate import (
     MAX_H3_RINGS,
     RING_STEP_M,
     STANDARD_UTILITY_FEES,
     adjust_comparable,
+    compute_rent_cv,
     estimate_rent_range,
     filter_by_area,
+    filter_rent_outliers,
     infer_room_type,
     normalize_all_in_rent,
     query_comparables,
@@ -284,13 +287,9 @@ def test_infer_room_type_by_building_and_area():
 
 def test_filter_by_area_excludes_30_ping_for_6_ping_studio_and_narrows_range():
     studios = [
-        {"id": f"s{i}", "rent": 11000 + i * 500, "area_ping": 6.0 + i * 0.5}
-        for i in range(5)
+        {"id": f"s{i}", "rent": 11000 + i * 500, "area_ping": 6.0 + i * 0.5} for i in range(5)
     ]
-    whole_floors = [
-        {"id": f"w{i}", "rent": 30000 + i * 2000, "area_ping": 30.0}
-        for i in range(3)
-    ]
+    whole_floors = [{"id": f"w{i}", "rent": 30000 + i * 2000, "area_ping": 30.0} for i in range(3)]
     mixed = studios + whole_floors
 
     unfiltered_est = estimate_rent_range([c["rent"] for c in mixed])
@@ -321,13 +320,66 @@ def test_renovation_level_affects_point_estimate_when_comp_lacks_label():
         for i in range(5)
     ]
     new_adjusted = [
-        adjust_comparable(c, {"area_ping": 8.0, "renovation_level": "新裝潢"}, {})
-        for c in comps
+        adjust_comparable(c, {"area_ping": 8.0, "renovation_level": "新裝潢"}, {}) for c in comps
     ]
     old_adjusted = [
-        adjust_comparable(c, {"area_ping": 8.0, "renovation_level": "老舊"}, {})
-        for c in comps
+        adjust_comparable(c, {"area_ping": 8.0, "renovation_level": "老舊"}, {}) for c in comps
     ]
     new_est = estimate_rent_range([c["adjusted_rent"] for c in new_adjusted])
     old_est = estimate_rent_range([c["adjusted_rent"] for c in old_adjusted])
     assert new_est.point > old_est.point
+
+
+# ---------- 9. 變異係數 CV 與 (0,0) 座標排除（M5） ----------
+
+
+def test_compute_rent_cv():
+    assert compute_rent_cv([15000]) is None
+    assert compute_rent_cv([15000, 15000, 15000]) == 0.0
+    cv = compute_rent_cv([14000, 15000, 16000])
+    assert cv is not None and 0.05 < cv < 0.08
+
+
+def test_supabase_repository_excludes_zero_zero_coordinates():
+    class FakeResp:
+        is_error = False
+
+        def __init__(self, payload):
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    class FakeHttp:
+        def get(self, url, params=None, headers=None):
+            return FakeResp(
+                [
+                    {"source": "lvr", "source_id": "ZERO", "lat": 0.0, "lng": 0.0},
+                    {"source": "lvr", "source_id": "NONE", "lat": None, "lng": 121.55},
+                    {"source": "lvr", "source_id": "OK", "lat": 24.99, "lng": 121.55},
+                ]
+            )
+
+    repo = SupabaseRentalRepository("https://example.supabase.co", "key", http=FakeHttp())
+    assert repo.find_comparables(0.0, 0.0, radius_m=500, months=12) == []
+    rows = repo.find_comparables(24.99, 121.55, radius_m=500, months=12)
+    assert [r["source_id"] for r in rows] == ["OK"]
+
+
+# ---------- 10. IQR 離群租金排除（M6） ----------
+
+
+def test_filter_rent_outliers_removes_extreme_rent():
+    comps = [
+        {"id": "c1", "adjusted_rent": 14500},
+        {"id": "c2", "adjusted_rent": 15000},
+        {"id": "c3", "adjusted_rent": 15200},
+        {"id": "c4", "adjusted_rent": 15500},
+        {"id": "c5", "adjusted_rent": 16000},
+        {"id": "outlier", "adjusted_rent": 45000},
+    ]
+    cleaned = filter_rent_outliers(comps)
+    assert [c["id"] for c in cleaned] == ["c1", "c2", "c3", "c4", "c5"]
+    assert compute_rent_cv([c["adjusted_rent"] for c in cleaned]) < compute_rent_cv(
+        [c["adjusted_rent"] for c in comps]
+    )

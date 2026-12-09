@@ -4,6 +4,7 @@
 替換為迴歸模型（如 Hedonic / Ridge Regression）而無需修改狀態圖或 State 契約。
 """
 
+import statistics
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -430,3 +431,35 @@ def estimate_rent_range(
         confidence=confidence,
         insufficient_sample=insufficient,
     )
+
+
+def compute_rent_cv(rents: Iterable[int | float]) -> float | None:
+    """計算租金清單的變異係數（CV = 樣本標準差 / 平均數）；不足 2 筆或均價 <= 0 回傳 None。"""
+    vals = [float(r) for r in rents if r is not None]
+    if len(vals) < 2:
+        return None
+    mean_val = statistics.mean(vals)
+    if mean_val <= 0:
+        return None
+    return round(statistics.stdev(vals) / mean_val, 4)
+
+
+def filter_rent_outliers(
+    comparables: Iterable[Mapping[str, Any]],
+    rent_key: str = "adjusted_rent",
+    iqr_multiplier: float = 1.5,
+) -> list[dict[str, Any]]:
+    """以四分位距（IQR）排除租金離群案例；不足 4 筆或無有效租金時原樣回傳。"""
+    items = [dict(c) for c in comparables]
+    rents = sorted(int(round(float(c[rent_key]))) for c in items if c.get(rent_key) is not None)
+    if len(rents) < 4:
+        return items
+
+    q1 = _quantile(rents, 0.25)
+    q3 = _quantile(rents, 0.75)
+    iqr = q3 - q1
+    lower = q1 - iqr_multiplier * iqr
+    upper = q3 + iqr_multiplier * iqr
+    return [
+        c for c in items if c.get(rent_key) is not None and lower <= float(c[rent_key]) <= upper
+    ]

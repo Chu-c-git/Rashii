@@ -18,8 +18,10 @@ from app.tools.real_estate import (
     MIN_COMPARABLES_REQUIRED,
     RING_STEP_M,
     adjust_comparable,
+    compute_rent_cv,
     estimate_rent_range,
     filter_by_area,
+    filter_rent_outliers,
     infer_room_type,
 )
 
@@ -69,6 +71,8 @@ class MarketState(RentState, total=False):
     _months: int
     _room_type: str | None
     _room_type_relaxed: bool
+    _allow_room_type_relax: bool
+    _tighten_dispersion: bool
     _exclude_ids: list[str]
     _max_age_diff: int | None
     _no_location: bool
@@ -161,7 +165,8 @@ def _can_relax(state: MarketState) -> bool:
     rings = state.get("_rings", DEFAULT_START_RINGS)
     months = state.get("_months", DEFAULT_MONTHS)
     room_type = state.get("_room_type")
-    return rings < MAX_H3_RINGS or months < RELAXED_MONTHS or room_type is not None
+    allow_room = state.get("_allow_room_type_relax", True)
+    return rings < MAX_H3_RINGS or months < RELAXED_MONTHS or (allow_room and room_type is not None)
 
 
 def intake_node(state: MarketState) -> dict[str, Any]:
@@ -182,6 +187,8 @@ def intake_node(state: MarketState) -> dict[str, Any]:
         "_months": DEFAULT_MONTHS,
         "_room_type": room_type,
         "_room_type_relaxed": room_type is None,
+        "_allow_room_type_relax": True,
+        "_tighten_dispersion": False,
         "_exclude_ids": [],
         "_max_age_diff": None,
         "_no_location": False,
@@ -197,8 +204,8 @@ def intake_node(state: MarketState) -> dict[str, Any]:
 
 def route_after_intake(state: MarketState) -> str:
     """首次執行走零 LLM 路徑；被 Critic 退回且有指示時才進入 parse_feedback。"""
-    notes = state.get("critic_notes") or []
-    return "parse_feedback" if notes else "query_comparables"
+    has_feedback = bool(state.get("critic_feedback") or state.get("critic_notes"))
+    return "parse_feedback" if has_feedback else "query_comparables"
 
 
 def _try_parse_structured_notes(notes: list[Any]) -> CriticFeedbackFilters | None:
@@ -238,11 +245,53 @@ def _try_parse_structured_notes(notes: list[Any]) -> CriticFeedbackFilters | Non
 
 
 def make_parse_feedback_node(llm: Any = None):
-    """節點 2：優先解析結構化指示（零 LLM）；否則呼叫 LLM 解析自然語言指示。"""
+    """節點 2：優先解析結構化 critic_feedback / critic_notes（零 LLM）；否則呼叫 LLM。"""
 
     def parse_feedback_node(state: MarketState) -> dict[str, Any]:
+        feedback = state.get("critic_feedback") or []
         notes = state.get("critic_notes") or []
         logs = list(state.get("_logs") or [])
+
+        market_issues = [item for item in feedback if field_of(item, "target") == "market"]
+        if market_issues:
+            exclude_ids: list[str] = list(state.get("_exclude_ids") or [])
+            force_relax = False
+            tighten_dispersion = False
+            for issue in market_issues:
+                code = field_of(issue, "code")
+                if code == "unknown_comparable":
+                    exclude_ids.extend(
+                        str(cid) for cid in (field_of(issue, "comparable_ids") or [])
+                    )
+                elif code == "too_few_comparables":
+                    force_relax = True
+                elif code == "high_dispersion":
+                    tighten_dispersion = True
+
+            updates: dict[str, Any] = {
+                "_exclude_ids": exclude_ids,
+                "_tighten_dispersion": tighten_dispersion,
+            }
+            if force_relax:
+                updates["_rings"] = min(state.get("_rings", DEFAULT_START_RINGS) + 1, MAX_H3_RINGS)
+            if tighten_dispersion:
+                listing_dict = _extract_listing(state.get("listing"))
+                feat_values, _, _ = _resolve_target_features(state.get("features"), listing_dict)
+                strict_room = listing_dict.get("room_type") or infer_room_type(
+                    feat_values.get("building_type"), feat_values.get("area_ping")
+                )
+                updates["_room_type"] = strict_room
+                updates["_room_type_relaxed"] = False
+                updates["_allow_room_type_relax"] = False
+                logs.append(
+                    f"依 Critic high_dispersion 收緊條件：鎖定房型「{strict_room or '不限'}」"
+                    "不放寬，並將於計價前以 IQR 排除離群租金"
+                )
+            else:
+                logs.append(f"依 Critic 結構化回饋套用過濾：exclude_ids={exclude_ids}")
+            updates["_logs"] = logs
+            return updates
+
         parsed = _try_parse_structured_notes(notes)
         if parsed is None:
             client = llm or get_llm()
@@ -253,7 +302,7 @@ def make_parse_feedback_node(llm: Any = None):
                     HumanMessage(content="\n".join(f"- {n}" for n in notes)),
                 ]
             )
-        updates: dict[str, Any] = {
+        updates = {
             "_exclude_ids": list(parsed.exclude_ids),
             "_max_age_diff": parsed.max_age_diff,
         }
@@ -335,7 +384,7 @@ def relax_criteria_node(state: MarketState) -> dict[str, Any]:
         logs.append(f"近 {months} 個月僅 {count} 筆 → 放寬時間窗至 {RELAXED_MONTHS} 個月")
         return {"_months": RELAXED_MONTHS, "_logs": logs}
 
-    if room_type is not None:
+    if room_type is not None and state.get("_allow_room_type_relax", True):
         logs.append(f"房型「{room_type}」僅 {count} 筆 → 放寬為不限相似房型")
         return {"_room_type": None, "_room_type_relaxed": True, "_logs": logs}
 
@@ -352,7 +401,8 @@ def mark_insufficient_node(state: MarketState) -> dict[str, Any]:
     else:
         if not state.get("_no_location"):
             logs.append(
-                f"查詢條件放寬至上限仍僅 {count} 筆（不足 {MIN_COMPARABLES_REQUIRED} 筆），標記樣本不足"
+                f"查詢條件放寬至上限仍僅 {count} 筆（不足 {MIN_COMPARABLES_REQUIRED} 筆），"
+                "標記樣本不足"
             )
         reasoning = "周邊比較案例樣本不足，不勉強產出失真估價"
 
@@ -375,6 +425,27 @@ def mark_insufficient_node(state: MarketState) -> dict[str, Any]:
     }
 
 
+def _summarize_adjustments(adjusted: list[dict[str, Any]]) -> list[str]:
+    """從調整後案例的 adjustment_notes 萃取主要調整維度名稱。"""
+    dimensions = (
+        ("雜費", ("補齊未含雜費", "扣除已含雜費")),
+        ("坪數", ("坪數差異",)),
+        ("屋齡", ("屋齡差異",)),
+        ("樓層", ("樓層差異",)),
+        ("電梯", ("目標有電梯", "目標無電梯")),
+        ("裝潢", ("裝潢差異",)),
+    )
+    found: list[str] = []
+    for label, prefixes in dimensions:
+        if any(
+            any(note.startswith(p) for p in prefixes)
+            for comp in adjusted
+            for note in comp.get("adjustment_notes") or []
+        ):
+            found.append(label)
+    return found
+
+
 def adjust_and_price_node(state: MarketState) -> dict[str, Any]:
     """節點 6：呼叫 real_estate.py 純函式完成全包換算、特徵調整與分位數估算。"""
     listing_dict = _extract_listing(state.get("listing"))
@@ -382,22 +453,68 @@ def adjust_and_price_node(state: MarketState) -> dict[str, Any]:
     raw_comps = state.get("_raw_comparables") or []
 
     adjusted = [adjust_comparable(c, feat_values, listing_dict) for c in raw_comps]
-    est_range = estimate_rent_range([c["adjusted_rent"] for c in adjusted])
+    logs = list(state.get("_logs") or [])
+    confidence_cap: float | None = None
+
+    if state.get("_tighten_dispersion"):
+        cleaned = filter_rent_outliers(adjusted, rent_key="adjusted_rent")
+        removed = len(adjusted) - len(cleaned)
+        if len(cleaned) >= MIN_COMPARABLES_REQUIRED:
+            adjusted = cleaned
+            if removed > 0:
+                logs.append(f"IQR 離群值過濾排除 {removed} 筆極端案例，剩餘 {len(adjusted)} 筆")
+        else:
+            confidence_cap = 0.45
+            logs.append(
+                f"IQR 排除離群值後僅剩 {len(cleaned)} 筆（不足 {MIN_COMPARABLES_REQUIRED} 筆），"
+                "不再放寬並保留原樣本、調低信心"
+            )
+
+    adjusted_rents = [c["adjusted_rent"] for c in adjusted]
+    est_range = estimate_rent_range(adjusted_rents)
+    final_conf = (
+        min(est_range.confidence, confidence_cap)
+        if confidence_cap is not None
+        else est_range.confidence
+    )
+    cv = compute_rent_cv(adjusted_rents)
+
+    rings = state.get("_rings", DEFAULT_START_RINGS)
+    months = state.get("_months", DEFAULT_MONTHS)
+    room_type = state.get("_room_type") or "不限房型"
+    relax_logs = [log for log in logs if "放寬" in log]
+    top_factors = _summarize_adjustments(adjusted)
+
+    relax_text = f"曾放寬條件（{'；'.join(relax_logs)}），" if relax_logs else "未放寬查詢條件，"
+    factor_text = (
+        f"主要調整項目包含{'、'.join(top_factors)}；" if top_factors else "案例條件與目標相近；"
+    )
+    cv_text = f"，調整後租金變異係數 CV={cv:.3f}" if cv is not None else ""
+    reasoning = (
+        f"依 H3 第 {rings} 圈（近 {months} 個月、{room_type}）"
+        f"共 {len(adjusted)} 筆比較案例調整計算，"
+        f"{relax_text}{factor_text}"
+        f"估計合理月租區間 {est_range.low:,}～{est_range.high:,} 元/月"
+        f"（點估計 {est_range.point:,} 元/月，信心 {final_conf:.2f}{cv_text}）。"
+    )
+    if cv is not None:
+        logs.append(f"調整後租金變異係數 CV={cv:.3f}（共 {len(adjusted)} 筆）")
 
     estimate = RentEstimate(
         low=est_range.low,
         point=est_range.point,
         high=est_range.high,
-        confidence=est_range.confidence,
+        confidence=final_conf,
         cited_features=cited_features,
         cited_comparables=[c["id"] for c in adjusted],
-        reasoning="",
+        reasoning=reasoning,
         insufficient_sample=est_range.insufficient_sample,
     )
     return {
         "_insufficient": est_range.insufficient_sample,
         "_adjusted_comparables": adjusted,
         "_estimate": estimate,
+        "_logs": logs,
     }
 
 

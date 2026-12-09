@@ -163,6 +163,8 @@ class SupabaseRentalRepository:
         include_social_housing: bool = False,
         exclude_591_id: str | None = None,
     ) -> list[ComparableRow]:
+        if float(lat) == 0.0 and float(lng) == 0.0:
+            return []
         # 先用 H3 網格快速篩選（多抓一圈避免漏掉邊緣），再算實際距離
         center = h3.latlng_to_cell(lat, lng, H3_RESOLUTION)
         cells = h3.grid_disk(center, math.ceil(radius_m / RING_STEP_M) + 1)
@@ -181,7 +183,10 @@ class SupabaseRentalRepository:
         for row in self._get_all("stats", "rent_comparables", params):
             if row["source"] != "lvr" and row["source_id"] == exclude_591_id:
                 continue
-            distance = h3.great_circle_distance((lat, lng), (row["lat"], row["lng"]), unit="m")
+            r_lat, r_lng = row.get("lat"), row.get("lng")
+            if r_lat is None or r_lng is None or (float(r_lat) == 0.0 and float(r_lng) == 0.0):
+                continue
+            distance = h3.great_circle_distance((lat, lng), (r_lat, r_lng), unit="m")
             if distance <= radius_m:
                 found.append({**row, "distance_m": round(distance, 1)})
         return sorted(found, key=lambda r: r["distance_m"])

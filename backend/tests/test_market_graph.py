@@ -7,7 +7,7 @@ from mcp import Client
 from app.agents.critic.node import critic_node
 from app.agents.market.graph import CriticFeedbackFilters, build_market_graph
 from app.agents.market.tool_client import LocalMarketTools, MCPMarketTools
-from app.agents.state import FieldEvidence, Listing, PropertyFeatures
+from app.agents.state import CriticIssue, FieldEvidence, Listing, PropertyFeatures
 from app.mcp_servers import server as mcp_server
 from app.mcp_servers.server import mcp
 from tests.test_real_estate import FakeRepo
@@ -85,8 +85,11 @@ def test_market_graph_normal_first_run_zero_llm():
     assert result["insufficient_sample"] is False
     assert len(result["comparables"]) == 5
     assert result["estimate"].low <= result["estimate"].point <= result["estimate"].high
+    assert result["estimate"].reasoning.strip() != ""
+    assert "5 筆" in result["estimate"].reasoning
     assert len(result["nearby_areas"]) >= 1
     assert any("租金" in log for log in result["query_log"])
+    assert any("CV=" in log for log in result["query_log"])
     assert not any("交通便利" in log for log in result["query_log"])
 
     # 驗證下游 Critic 能直接 approve
@@ -337,3 +340,49 @@ def test_market_graph_falls_back_to_listing_area_and_floor_when_missing_or_low_c
     assert any("housing_floor" in log and "5" in log for log in result["query_log"])
     assert "area_ping" not in result["estimate"].cited_features
     assert "housing_floor" not in result["estimate"].cited_features
+
+
+def test_market_graph_tightens_on_high_dispersion_without_llm():
+    from app.tools.real_estate import compute_rent_cv
+
+    # 5 筆正常套房 + 1 筆極端離群租金套房（同一房型）
+    rows = [_sample_row(i, rent=15000 + i * 200) for i in range(5)]
+    rows.append(_sample_row(99, rent=48000))
+    repo = FakeRepo(rows=rows)
+
+    class FailIfCalledLLM:
+        def with_structured_output(self, schema):
+            raise AssertionError("結構化 critic_feedback 不應呼叫 LLM")
+
+    graph = build_market_graph(tools=LocalMarketTools(repo), llm=FailIfCalledLLM())
+
+    first_round = graph.invoke(
+        {
+            "features": _base_features(),
+            "listing": Listing(source="591", source_id="R300", room_type="獨立套房"),
+            "location": [24.99, 121.55],
+            "critic_notes": [],
+        }
+    )
+    first_cv = compute_rent_cv([c.adjusted_rent for c in first_round["comparables"]])
+
+    second_round = graph.invoke(
+        {
+            "features": _base_features(),
+            "listing": Listing(source="591", source_id="R300", room_type="獨立套房"),
+            "location": [24.99, 121.55],
+            "critic_feedback": [
+                CriticIssue(
+                    target="market",
+                    code="high_dispersion",
+                    message="比較案例租金離散度過高",
+                )
+            ],
+            "critic_notes": ["比較案例租金離散度過高"],
+        }
+    )
+    second_cv = compute_rent_cv([c.adjusted_rent for c in second_round["comparables"]])
+    assert second_cv is not None and first_cv is not None and second_cv < first_cv
+    assert len(second_round["comparables"]) == 5
+    assert not any("放寬為不限相似房型" in log for log in second_round["query_log"])
+    assert any("IQR" in log for log in second_round["query_log"])
