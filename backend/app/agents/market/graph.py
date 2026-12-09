@@ -25,6 +25,7 @@ from app.tools.real_estate import (
 CONFLICT_KEYWORDS = ("租金", "電梯", "坪", "樓層")
 DEFAULT_MONTHS = 12
 RELAXED_MONTHS = 24
+MIN_FEATURE_CONFIDENCE = 0.5
 KNOWN_FEATURE_FIELDS = (
     "building_type",
     "area_ping",
@@ -70,6 +71,7 @@ class MarketState(RentState, total=False):
     _exclude_ids: list[str]
     _max_age_diff: int | None
     _no_location: bool
+    _tool_error: str | None
     _insufficient: bool
     _raw_comparables: list[dict]
     _adjusted_comparables: list[dict]
@@ -78,24 +80,30 @@ class MarketState(RentState, total=False):
     _logs: list[str]
 
 
-def _extract_features(features: Any) -> tuple[dict[str, Any], list[str]]:
-    """從 PropertyFeatures 或 dict 萃取特徵純值與合法的 cited_features 清單。"""
+def _extract_features(features: Any) -> tuple[dict[str, Any], list[str], dict[str, float]]:
+    """從 PropertyFeatures 或 dict 萃取特徵純值、cited_features 清單與信心分數。"""
     values: dict[str, Any] = {}
     cited: list[str] = []
+    confidences: dict[str, float] = {}
     if features is None:
-        return values, cited
+        return values, cited, confidences
     for name in KNOWN_FEATURE_FIELDS:
         item = field_of(features, name)
         if item is None:
             continue
         if isinstance(item, dict) or hasattr(item, "value"):
             val = field_of(item, "value", item)
+            conf = field_of(item, "confidence", 1.0)
         else:
             val = item
+            conf = 1.0
         if val is not None:
             values[name] = val
-            cited.append(name)
-    return values, cited
+            conf_val = float(conf) if conf is not None else 1.0
+            confidences[name] = conf_val
+            if conf_val >= MIN_FEATURE_CONFIDENCE:
+                cited.append(name)
+    return values, cited, confidences
 
 
 def _extract_listing(listing: Any) -> dict[str, Any]:
@@ -104,10 +112,39 @@ def _extract_listing(listing: Any) -> dict[str, Any]:
     return {
         "source_id": field_of(listing, "source_id"),
         "rent_ntd": field_of(listing, "rent_ntd"),
+        "area_ping": field_of(listing, "area_ping"),
+        "floor": field_of(listing, "floor"),
         "included_fees": field_of(listing, "included_fees") or [],
         "age_years": field_of(listing, "age_years"),
         "room_type": field_of(listing, "room_type"),
     }
+
+
+def _resolve_target_features(
+    features: Any, listing_dict: dict[str, Any]
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    """合併空間鑑識特徵與刊登資料（特徵缺失或信心 < 0.5 時以 listing 備援）。"""
+    values, cited, confidences = _extract_features(features)
+    fallback_logs: list[str] = []
+
+    fallback_pairs = (
+        ("area_ping", "area_ping", "坪數", "坪"),
+        ("housing_floor", "floor", "樓層", "樓"),
+    )
+    for feat_key, listing_key, label, unit in fallback_pairs:
+        listing_val = listing_dict.get(listing_key)
+        if listing_val is None:
+            continue
+        feat_val = values.get(feat_key)
+        feat_conf = confidences.get(feat_key, 0.0)
+        if feat_val is None or feat_conf < MIN_FEATURE_CONFIDENCE:
+            reason = "空值" if feat_val is None else f"信心過低（{feat_conf:.2f}）"
+            values[feat_key] = listing_val
+            fallback_logs.append(
+                f"{feat_key} 空間鑑識{reason}，改用刊登{label} {listing_val} {unit}"
+            )
+
+    return values, cited, fallback_logs
 
 
 def _parse_date(value: Any) -> date | None:
@@ -128,13 +165,13 @@ def _can_relax(state: MarketState) -> bool:
 
 def intake_node(state: MarketState) -> dict[str, Any]:
     """節點 1：讀取輸入欄位、檢查資料衝突，並初始化 H3 查詢條件。"""
-    feat_values, _ = _extract_features(state.get("features"))
     listing_dict = _extract_listing(state.get("listing"))
+    feat_values, _, fallback_logs = _resolve_target_features(state.get("features"), listing_dict)
     room_type = listing_dict.get("room_type") or infer_room_type(
         feat_values.get("building_type"), feat_values.get("area_ping")
     )
 
-    logs: list[str] = []
+    logs: list[str] = list(fallback_logs)
     for conflict in state.get("data_conflicts") or []:
         if any(kw in conflict for kw in CONFLICT_KEYWORDS):
             logs.append(f"資料衝突警示：{conflict}")
@@ -147,6 +184,7 @@ def intake_node(state: MarketState) -> dict[str, Any]:
         "_exclude_ids": [],
         "_max_age_diff": None,
         "_no_location": False,
+        "_tool_error": None,
         "_insufficient": False,
         "_raw_comparables": [],
         "_adjusted_comparables": [],
@@ -256,19 +294,20 @@ def make_query_comparables_node(tools: MarketTools | None = None):
                 exclude_591_id=listing_dict.get("source_id"),
             )
         except MarketToolError as exc:
-            logs.append(f"比較案例查詢失敗：{exc}")
-            return {"_raw_comparables": [], "_logs": logs}
+            err_msg = str(exc)
+            logs.append(f"比較案例查詢工具失敗：{err_msg}")
+            return {"_tool_error": err_msg, "_raw_comparables": [], "_logs": logs}
 
-        return {"_raw_comparables": rows, "_logs": logs}
+        return {"_tool_error": None, "_raw_comparables": rows, "_logs": logs}
 
     return query_comparables_node
 
 
 def route_after_query(state: MarketState) -> str:
-    """樣本 >= 5 進計價；不足且可放寬進 relax_criteria；否則 mark_insufficient。"""
+    """樣本 >= 5 進計價；缺座標、工具失敗或達放寬上限則 mark_insufficient；否則放寬。"""
     if len(state.get("_raw_comparables") or []) >= MIN_COMPARABLES_REQUIRED:
         return "adjust_and_price"
-    if state.get("_no_location") or not _can_relax(state):
+    if state.get("_no_location") or state.get("_tool_error") or not _can_relax(state):
         return "mark_insufficient"
     return "relax_criteria"
 
@@ -301,16 +340,20 @@ def relax_criteria_node(state: MarketState) -> dict[str, Any]:
 
 
 def mark_insufficient_node(state: MarketState) -> dict[str, Any]:
-    """節點 5：達放寬上限仍不足 5 筆（或缺座標），標記樣本不足並產出低信心佔位估價。"""
+    """節點 5：達放寬上限仍不足 5 筆（或缺座標、工具失敗），標記樣本不足並產出低信心佔位估價。"""
     count = len(state.get("_raw_comparables") or [])
     logs = list(state.get("_logs") or [])
-    if not state.get("_no_location"):
-        logs.append(
-            f"查詢條件放寬至上限仍僅 {count} 筆（不足 {MIN_COMPARABLES_REQUIRED} 筆），標記樣本不足"
-        )
+    tool_error = state.get("_tool_error")
+    if tool_error:
+        reasoning = f"市場資料查詢工具失敗（{tool_error}），無法取得比較案例"
+    else:
+        if not state.get("_no_location"):
+            logs.append(
+                f"查詢條件放寬至上限仍僅 {count} 筆（不足 {MIN_COMPARABLES_REQUIRED} 筆），標記樣本不足"
+            )
+        reasoning = "周邊比較案例樣本不足，不勉強產出失真估價"
 
-    feat_values, cited_features = _extract_features(state.get("features"))
-    _ = feat_values
+    _, cited_features, _ = _extract_features(state.get("features"))
     estimate = RentEstimate(
         low=0,
         point=0,
@@ -318,7 +361,7 @@ def mark_insufficient_node(state: MarketState) -> dict[str, Any]:
         confidence=0.0,
         cited_features=cited_features,
         cited_comparables=[],
-        reasoning="周邊比較案例樣本不足，不勉強產出失真估價",
+        reasoning=reasoning,
         insufficient_sample=True,
     )
     return {
@@ -331,8 +374,8 @@ def mark_insufficient_node(state: MarketState) -> dict[str, Any]:
 
 def adjust_and_price_node(state: MarketState) -> dict[str, Any]:
     """節點 6：呼叫 real_estate.py 純函式完成全包換算、特徵調整與分位數估算。"""
-    feat_values, cited_features = _extract_features(state.get("features"))
     listing_dict = _extract_listing(state.get("listing"))
+    feat_values, cited_features, _ = _resolve_target_features(state.get("features"), listing_dict)
     raw_comps = state.get("_raw_comparables") or []
 
     adjusted = [adjust_comparable(c, feat_values, listing_dict) for c in raw_comps]

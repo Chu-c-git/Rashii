@@ -259,3 +259,81 @@ def test_market_graph_runs_through_mcp_server(monkeypatch):
     assert result["insufficient_sample"] is False
     assert len(result["comparables"]) == 5
     assert isinstance(result["comparables"][0].deal_date, date)
+
+
+def test_market_graph_stops_without_relax_when_mcp_unreachable(monkeypatch):
+    class BrokenClient:
+        calls = 0
+
+        def __init__(self, target):
+            pass
+
+        async def __aenter__(self):
+            BrokenClient.calls += 1
+            raise ConnectionError("connection refused")
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr("mcp.Client", BrokenClient)
+
+    graph = build_market_graph(tools=MCPMarketTools("http://127.0.0.1:1/mcp"))
+    initial = {
+        "features": _base_features(),
+        "location": [24.99, 121.55],
+        "critic_notes": [],
+    }
+    order = _node_order(graph, initial)
+    assert BrokenClient.calls == 1
+    assert order == ["intake", "query_comparables", "mark_insufficient", "respond"]
+
+    result = graph.invoke(initial)
+    assert result["insufficient_sample"] is True
+    assert result["estimate"].insufficient_sample is True
+    assert "工具失敗" in result["estimate"].reasoning
+    assert any("工具失敗" in log for log in result["query_log"])
+    assert not any("放寬至上限" in log for log in result["query_log"])
+
+
+def test_market_graph_falls_back_to_listing_area_and_floor_when_missing_or_low_conf():
+    # 比較案例皆為 10 坪、3 樓，目標物件為 6 坪、5 樓（features 坪數缺失、樓層低信心）
+    rows = [_sample_row(i, rent=15000.0) for i in range(5)]
+    for row in rows:
+        row["room_type"] = "分租套房"
+        row["area_ping"] = 10.0
+        row["floor"] = 3
+    repo = FakeRepo(rows=rows)
+
+    features = PropertyFeatures(
+        building_type=FieldEvidence(value="公寓", confidence=0.9),
+        area_ping=FieldEvidence(value=None, confidence=0.0),
+        renovation_level=FieldEvidence(value="一般", confidence=0.8),
+        housing_floor=FieldEvidence(value=1, confidence=0.2),
+        has_elevator=FieldEvidence(value=False, confidence=0.9),
+    )
+    listing = Listing(
+        source="591",
+        source_id="R200",
+        rent_ntd=10000,
+        area_ping=6.0,
+        floor=5,
+        included_fees=[],
+    )
+
+    graph = build_market_graph(tools=LocalMarketTools(repo))
+    result = graph.invoke(
+        {
+            "features": features,
+            "listing": listing,
+            "location": [24.99, 121.55],
+            "critic_notes": [],
+        }
+    )
+    assert result["insufficient_sample"] is False
+    # 6.0 坪 < 15 坪會推論為套房（這裡測試集房型為分租套房，若放寬不限房型仍可取得）
+    # 確定性調整應依 6.0 坪（與案例 10 坪差 4 坪）而非空值不調整
+    assert result["estimate"].point < 15000
+    assert any("area_ping" in log and "6.0" in log for log in result["query_log"])
+    assert any("housing_floor" in log and "5" in log for log in result["query_log"])
+    assert "area_ping" not in result["estimate"].cited_features
+    assert "housing_floor" not in result["estimate"].cited_features
