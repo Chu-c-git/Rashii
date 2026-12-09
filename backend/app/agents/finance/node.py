@@ -7,7 +7,8 @@
 
 輸入（讀取 state 的這些 key；財務專用，尚未列入 state.py，之後要和組內討論再決定是否上收）：
 - listings: list[dict]  物件清單（欄位見 pipeline.ListingInput，皆可缺漏）
-- tenant: dict          使用者資料（student_category / is_taipei_registered / occupants / commute_destination / commute_mode）
+- tenant: dict          使用者資料（student_category / is_taipei_registered /
+                        occupants / commute_destination / commute_mode）
 - assumptions: dict     覆寫假設值（見 pipeline.FinanceAssumptions）
 
 輸出（皆以 finance_ 為前綴，避免與其他 Agent 的欄位衝突；金額單位元/月）：

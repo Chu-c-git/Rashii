@@ -241,7 +241,9 @@ def _resolve_commute(
         )
         return None, None, fallback_cost, "placeholder"
 
-    mode: TravelMode = listing.commute_mode or tenant.commute_mode or assumptions.default_commute_mode
+    mode: TravelMode = (
+    listing.commute_mode or tenant.commute_mode or assumptions.default_commute_mode
+)
     if listing.commute_mode is None and tenant.commute_mode is None:
         _note(
             result,
@@ -662,9 +664,14 @@ def run_finance(
         for e in r.assumptions
     ):
         notes.append(
-            f"每分鐘通勤成本單價目前為 {assumption_set.commute_cost_per_minute}（佔位提醒），可於 assumptions 的 commute_cost_per_minute 覆寫。"
+            f"每分鐘通勤成本單價目前為 {assumption_set.commute_cost_per_minute}"
+            f"（佔位提醒），可於 assumptions 的 commute_cost_per_minute 覆寫。"
         )
-    if any(e["status"] == "placeholder" and e["field"] != "commute_cost_per_minute" for r in results for e in r.assumptions):
+    if any(
+        e["status"] == "placeholder" and e["field"] != "commute_cost_per_minute"
+        for r in results
+        for e in r.assumptions
+    ):
         notes.append("部分物件缺少通勤起點或終點座標，通勤成本暫以佔位值計算。")
     estimated_count = sum(1 for r in results if r.data_quality == "estimated")
     if estimated_count:
