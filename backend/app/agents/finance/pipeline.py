@@ -1,18 +1,25 @@
 """財務精算 Agent 的確定性管線（無 LLM、無外部呼叫，只呼叫 tools/ 的純函數）。
 
 預期流程（每個物件）：瓦斯 → 電費（併入電熱水器加計度數）→ 水費 → 學生補貼 → 單月總成本
-→ 通勤成本（目前為佔位值）→ 排序成本。缺漏時：能推估就用「假設值」並標記，
+→ 通勤時間與成本 → 排序成本。缺漏時：能推估就用「假設值」並標記，
 不能推估就產生問房東／問使用者的問題；所有數字都由 tools/ 計算，這裡不做金額運算。
 
-TODO(串接)：通勤成本（Google Maps／路線工具）目前以佔位值頂著，
-  結果會標記 status="placeholder"；串接後改由 listing 的 commute_monthly_cost
-  傳入即可。
 TODO(LLM)：問題清單目前是固定模板；之後可交給 LLM 依對話脈絡改寫語氣與合併問題（仍不得算數字）。
 """
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
+from app.tools.commute import (
+    CommuteFetcher,
+    CommuteResult,
+    LatLng,
+    TravelMode,
+    get_commute_time,
+    monthly_commute_cost,
+    monthly_commute_minutes,
+)
 from app.tools.electricity import compare_electricity
 from app.tools.gas import calculate_monthly_gas
 from app.tools.ranking import rank_by_cost, rank_displacement, ranking_cost, scale_value, top_gap
@@ -31,6 +38,11 @@ class ListingInput:
     listing_id: str
     name: str | None = None
     city: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+    commute_origin: LatLng | None = None
+    commute_destination: LatLng | None = None
+    commute_mode: TravelMode | None = None
     rent_monthly: float | None = None
     mgmt_fee_monthly: float | None = None
     # fee_* ：True = 租金未包含（需額外計算）；False = 已內含（額外費用 0.0）；None = 未標示
@@ -51,7 +63,7 @@ class ListingInput:
     deposit_amount: float | None = None
     lease_months: int | None = None
     is_self_reported_rooftop: bool | None = None
-    commute_monthly_cost: float | None = None  # 待串接：None → 佔位值
+    commute_monthly_cost: float | None = None
 
 
 @dataclass
@@ -61,17 +73,23 @@ class TenantProfile:
     student_category: str | None = None
     is_taipei_registered: bool | None = None
     occupants: int | None = None  # 共用水表的同住人數
+    commute_destination: LatLng | None = None
+    commute_mode: TravelMode | None = None
 
 
 @dataclass(frozen=True)
 class FinanceAssumptions:
-    """資料缺漏時使用的假設值（皆為「假設／佔位」，待組內確認或串接）。"""
+    """資料缺漏時使用的假設值。"""
 
     month: int | None = None  # None → 使用 SUMMER_FALLBACK_MONTH 並標記
     default_monthly_kwh: float = 100.0  # 假設：每月用電度數
     default_occupants: int = 1  # 假設：共用水表人數
     water_heater_monthly_kwh: float = 0.0  # 假設：瓦斯內含時電熱水器加計度數
-    placeholder_commute_monthly_cost: float = 0.0  # 佔位：待串接通勤成本
+    commute_days_per_month: int = 22  # 假設：每月通勤天數
+    commute_cost_per_minute: float = 0.0  # 佔位：每分鐘通勤成本單價（元/分鐘）
+    commute_round_trip: bool = True  # 假設：每日通勤是否來回計算
+    default_commute_mode: TravelMode = "transit"  # 假設：預設通勤方式
+    placeholder_commute_monthly_cost: float = 0.0  # 佔位：無座標／無既有成本時的預設金額
 
 
 @dataclass(frozen=True)
@@ -109,11 +127,13 @@ QUESTIONS: dict[str, tuple[str, str]] = {
     "water_heater_kwh": ("landlord", "熱水器是電熱水器嗎？每月約用幾度電？"),
     "is_self_reported_rooftop": ("landlord", "請問此物件是否為頂樓加蓋？"),
     "city": ("landlord", "請問物件位於哪個縣市？"),
+    "commute_origin": ("landlord", "請問物件的精確地址或經緯度座標為何，以便計算通勤時間？"),
     "deposit": ("landlord", "請問押金金額與租約期間（幾個月）？"),
     "monthly_kwh": ("tenant", "你預估每月用電約幾度？"),
     "occupants": ("tenant", "同住（共用水表）共幾人？"),
     "student_category": ("tenant", "你的學生補貼身分是？（一般／社會弱勢／經濟弱勢）"),
     "is_taipei_registered": ("tenant", "你是否設籍臺北市？"),
+    "commute_destination": ("tenant", "你平常通勤的目的地（如學校或公司）地址或經緯度座標為何？"),
 }
 
 
@@ -132,7 +152,10 @@ class ListingResult:
     included_deposits_monthly_cost: float | None = None
     amortized_deposit_monthly: float | None = None
     net_monthly_cost: float | None = None
+    commute_one_way_minutes: int | None = None
+    commute_monthly_minutes: int | None = None
     commute_monthly_cost: float | None = None
+    commute_source: str | None = None
     ranking_cost: float | None = None
     rankable: bool = False
     data_quality: str = "incomplete"  # complete / estimated / incomplete
@@ -147,6 +170,16 @@ def _build[T](cls: type[T], data: dict[str, Any]) -> T:
     return cls(**{k: v for k, v in data.items() if k in names})
 
 
+def _normalize_latlng(value: Any) -> LatLng | None:
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        return (float(value[0]), float(value[1]))
+    if isinstance(value, dict) and "lat" in value and "lng" in value:
+        return (float(value["lat"]), float(value["lng"]))
+    return None
+
+
 def _note(result: ListingResult, field_name: str, value: Any, status: str, reason: str) -> None:
     result.assumptions.append(
         {"field": field_name, "value": value, "status": status, "reason": reason}
@@ -158,6 +191,114 @@ def _ask(result: ListingResult, key: str) -> None:
         result.ask_fields.append(key)
 
 
+# ---------------------------------------------------------------- 通勤計算（單物件單次查詢）
+def _resolve_commute(
+    result: ListingResult,
+    listing: ListingInput,
+    tenant: TenantProfile,
+    assumptions: FinanceAssumptions,
+    commute_fn: Callable[..., CommuteResult] = get_commute_time,
+    api_key: str | None = None,
+    fetcher: CommuteFetcher | None = None,
+) -> tuple[int | None, int | None, float, str]:
+    """回傳 (one_way_minutes, monthly_minutes, monthly_cost, source)。"""
+    days = assumptions.commute_days_per_month
+    cost_per_min = assumptions.commute_cost_per_minute
+    round_trip = assumptions.commute_round_trip
+
+    if days == 0:
+        result.commute_one_way_minutes = 0
+        result.commute_monthly_minutes = 0
+        _note(result, "commute_days_per_month", 0, "assumed", "每月通勤天數設為 0 天")
+        return 0, 0, 0.0, "zero_days"
+
+    if listing.commute_monthly_cost is not None:
+        cost = round(float(listing.commute_monthly_cost), 2)
+        return None, None, cost, "provided"
+
+    origin = _normalize_latlng(listing.commute_origin)
+    if origin is None and listing.lat is not None and listing.lng is not None:
+        origin = (float(listing.lat), float(listing.lng))
+
+    destination = _normalize_latlng(listing.commute_destination) or _normalize_latlng(
+        tenant.commute_destination
+    )
+
+    if origin is None or destination is None:
+        if origin is None:
+            result.missing_info.append("commute.origin")
+            _ask(result, "commute_origin")
+        if destination is None:
+            result.missing_info.append("commute.destination")
+            _ask(result, "commute_destination")
+        fallback_cost = assumptions.placeholder_commute_monthly_cost
+        _note(
+            result,
+            "commute_monthly_cost",
+            fallback_cost,
+            "placeholder",
+            "缺少通勤起點或終點座標，暫以佔位值計算",
+        )
+        return None, None, fallback_cost, "placeholder"
+
+    mode: TravelMode = listing.commute_mode or tenant.commute_mode or assumptions.default_commute_mode
+    if listing.commute_mode is None and tenant.commute_mode is None:
+        _note(
+            result,
+            "commute_mode",
+            mode,
+            "assumed",
+            "未指定通勤方式，暫以預設交通模式計算",
+        )
+
+    # 單一物件只查一次，避免重複呼叫與重複計費
+    commute_res = commute_fn(
+        origin=origin,
+        destination=destination,
+        mode=mode,
+        api_key=api_key,
+        fetcher=fetcher,
+    )
+    one_way = commute_res.minutes
+    if commute_res.source == "fallback":
+        _note(
+            result,
+            "commute_one_way_minutes",
+            one_way,
+            "estimated",
+            f"通勤時間採用估算備援（{commute_res.reason or 'fallback'}）",
+        )
+
+    _note(
+        result,
+        "commute_days_per_month",
+        days,
+        "assumed",
+        f"每月通勤天數採假設值 {days} 天",
+    )
+    if cost_per_min == 0.0:
+        _note(
+            result,
+            "commute_cost_per_minute",
+            cost_per_min,
+            "placeholder",
+            "每分鐘通勤成本單價目前為 0.0（佔位），可於假設設定覆寫",
+        )
+
+    m_minutes = monthly_commute_minutes(
+        one_way_minutes=one_way,
+        days_per_month=days,
+        round_trip=round_trip,
+    )
+    m_cost = monthly_commute_cost(
+        one_way_minutes=one_way,
+        cost_per_minute=cost_per_min,
+        days_per_month=days,
+        round_trip=round_trip,
+    )
+    return one_way, m_minutes, m_cost, commute_res.source
+
+
 # ---------------------------------------------------------------- 單一物件
 def _evaluate_into(
     result: ListingResult,
@@ -165,6 +306,9 @@ def _evaluate_into(
     tenant: TenantProfile,
     assumptions: FinanceAssumptions,
     scenario: Scenario,
+    commute_fn: Callable[..., CommuteResult] = get_commute_time,
+    api_key: str | None = None,
+    fetcher: CommuteFetcher | None = None,
 ) -> None:
     electricity_extra = listing.fee_electricity is not False
     water_extra = listing.fee_water is not False
@@ -321,14 +465,21 @@ def _evaluate_into(
     result.amortized_deposit_monthly = total.amortized_deposit_monthly
     result.net_monthly_cost = total.net_monthly_cost
 
-    # 6) 通勤成本（待串接，先用佔位值）
-    commute = listing.commute_monthly_cost
-    if commute is None:
-        commute = assumptions.placeholder_commute_monthly_cost
-        reason = "通勤成本待串接（暫用佔位值）"
-        _note(result, "commute_monthly_cost", commute, "placeholder", reason)
-    result.commute_monthly_cost = commute
-    result.ranking_cost = ranking_cost(total.net_monthly_cost, commute)
+    # 6) 通勤時間與成本
+    one_way, m_minutes, m_cost, c_source = _resolve_commute(
+        result=result,
+        listing=listing,
+        tenant=tenant,
+        assumptions=assumptions,
+        commute_fn=commute_fn,
+        api_key=api_key,
+        fetcher=fetcher,
+    )
+    result.commute_one_way_minutes = one_way
+    result.commute_monthly_minutes = m_minutes
+    result.commute_monthly_cost = m_cost
+    result.commute_source = c_source
+    result.ranking_cost = ranking_cost(total.net_monthly_cost, m_cost)
 
 
 def evaluate_listing(
@@ -336,11 +487,23 @@ def evaluate_listing(
     tenant: TenantProfile,
     assumptions: FinanceAssumptions,
     scenario: Scenario = BASELINE,
+    commute_fn: Callable[..., CommuteResult] = get_commute_time,
+    api_key: str | None = None,
+    fetcher: CommuteFetcher | None = None,
 ) -> ListingResult:
     """評估單一物件。工具回報資料錯誤（ValueError）時標記為無法排序，不中斷其他物件。"""
     result = ListingResult(listing_id=listing.listing_id, name=listing.name)
     try:
-        _evaluate_into(result, listing, tenant, assumptions, scenario)
+        _evaluate_into(
+            result,
+            listing,
+            tenant,
+            assumptions,
+            scenario,
+            commute_fn=commute_fn,
+            api_key=api_key,
+            fetcher=fetcher,
+        )
     except ValueError as exc:
         result.errors.append(str(exc))
         result.net_monthly_cost = None
@@ -386,13 +549,27 @@ def analyze_sensitivity(
     tenant: TenantProfile,
     assumptions: FinanceAssumptions,
     base_results: list[ListingResult],
+    commute_fn: Callable[..., CommuteResult] = get_commute_time,
+    api_key: str | None = None,
+    fetcher: CommuteFetcher | None = None,
 ) -> dict[str, Any]:
     """在不同假設下重算排名，判斷排名是否穩定，並指出最關鍵的不確定因素。"""
     costs = {r.listing_id: r.ranking_cost for r in base_results}
     base_ranking = rank_by_cost([(r.listing_id, r.ranking_cost) for r in base_results])
     scenarios: list[dict[str, Any]] = []
     for scenario in SENSITIVITY_SCENARIOS:
-        rerun = [evaluate_listing(item, tenant, assumptions, scenario) for item in listings]
+        rerun = [
+            evaluate_listing(
+                item,
+                tenant,
+                assumptions,
+                scenario,
+                commute_fn=commute_fn,
+                api_key=api_key,
+                fetcher=fetcher,
+            )
+            for item in listings
+        ]
         ranking = rank_by_cost([(r.listing_id, r.ranking_cost) for r in rerun])
         scenarios.append(
             {
@@ -422,6 +599,9 @@ def run_finance(
     listings: list[dict[str, Any]],
     tenant: dict[str, Any],
     assumptions: dict[str, Any],
+    commute_fn: Callable[..., CommuteResult] = get_commute_time,
+    api_key: str | None = None,
+    fetcher: CommuteFetcher | None = None,
 ) -> dict[str, Any]:
     """對多個物件做成本試算、排序、問題清單與敏感度分析。"""
     items: list[ListingInput] = []
@@ -435,7 +615,17 @@ def run_finance(
 
     tenant_profile = _build(TenantProfile, tenant)
     assumption_set = _build(FinanceAssumptions, assumptions)
-    results = [evaluate_listing(item, tenant_profile, assumption_set) for item in items]
+    results = [
+        evaluate_listing(
+            item,
+            tenant_profile,
+            assumption_set,
+            commute_fn=commute_fn,
+            api_key=api_key,
+            fetcher=fetcher,
+        )
+        for item in items
+    ]
 
     by_id = {r.listing_id: r for r in results}
     ranking_ids = rank_by_cost([(r.listing_id, r.ranking_cost) for r in results])
@@ -446,6 +636,9 @@ def run_finance(
             "name": by_id[listing_id].name,
             "ranking_cost": by_id[listing_id].ranking_cost,
             "net_monthly_cost": by_id[listing_id].net_monthly_cost,
+            "commute_one_way_minutes": by_id[listing_id].commute_one_way_minutes,
+            "commute_monthly_minutes": by_id[listing_id].commute_monthly_minutes,
+            "commute_monthly_cost": by_id[listing_id].commute_monthly_cost,
             "data_quality": by_id[listing_id].data_quality,
         }
         for position, listing_id in enumerate(ranking_ids, start=1)
@@ -463,8 +656,16 @@ def run_finance(
     landlord_questions, tenant_questions = _build_questions(results)
 
     notes: list[str] = []
-    if any(e["status"] == "placeholder" for r in results for e in r.assumptions):
-        notes.append("通勤成本目前為佔位值（待串接），排名尚未反映此項。")
+    if any(
+        e["status"] == "placeholder" and e["field"] == "commute_cost_per_minute"
+        for r in results
+        for e in r.assumptions
+    ):
+        notes.append(
+            f"每分鐘通勤成本單價目前為 {assumption_set.commute_cost_per_minute}（佔位提醒），可於 assumptions 的 commute_cost_per_minute 覆寫。"
+        )
+    if any(e["status"] == "placeholder" and e["field"] != "commute_cost_per_minute" for r in results for e in r.assumptions):
+        notes.append("部分物件缺少通勤起點或終點座標，通勤成本暫以佔位值計算。")
     estimated_count = sum(1 for r in results if r.data_quality == "estimated")
     if estimated_count:
         notes.append(f"{estimated_count} 筆物件含推估或假設值，補齊問題清單後排名可能改變。")
@@ -475,6 +676,14 @@ def run_finance(
         "finance_unranked": unranked,
         "finance_questions_for_landlord": landlord_questions,
         "finance_questions_for_tenant": tenant_questions,
-        "finance_sensitivity": analyze_sensitivity(items, tenant_profile, assumption_set, results),
+        "finance_sensitivity": analyze_sensitivity(
+            items,
+            tenant_profile,
+            assumption_set,
+            results,
+            commute_fn=commute_fn,
+            api_key=api_key,
+            fetcher=fetcher,
+        ),
         "finance_notes": notes,
     }
