@@ -19,6 +19,7 @@ from app.tools.real_estate import (
     RING_STEP_M,
     adjust_comparable,
     estimate_rent_range,
+    filter_by_area,
     infer_room_type,
 )
 
@@ -280,6 +281,7 @@ def make_query_comparables_node(tools: MarketTools | None = None):
 
         lat, lng = float(loc[0]), float(loc[1])
         listing_dict = _extract_listing(state.get("listing"))
+        feat_values, _, _ = _resolve_target_features(state.get("features"), listing_dict)
         client = tools or get_market_tools()
         try:
             rows = client.query_comparables(
@@ -298,7 +300,8 @@ def make_query_comparables_node(tools: MarketTools | None = None):
             logs.append(f"比較案例查詢工具失敗：{err_msg}")
             return {"_tool_error": err_msg, "_raw_comparables": [], "_logs": logs}
 
-        return {"_tool_error": None, "_raw_comparables": rows, "_logs": logs}
+        filtered = filter_by_area(rows, feat_values.get("area_ping"))
+        return {"_tool_error": None, "_raw_comparables": filtered, "_logs": logs}
 
     return query_comparables_node
 

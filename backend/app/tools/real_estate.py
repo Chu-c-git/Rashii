@@ -36,6 +36,7 @@ FEE_ALIASES: dict[str, str] = {
 }
 
 # 規則式特徵調整係數（皆為比例或邊際權重，上限避免極端值失真）
+MAX_AREA_RATIO = 2.0  # 比較案例坪數與目標相差超過一倍（> 2x 或 < 0.5x）不納入
 AREA_PING_WEIGHT = 0.8
 MAX_AREA_ADJUST_RATIO = 0.30
 AGE_RATE_PER_YEAR = 0.005  # 屋齡每差 1 年 ±0.5%
@@ -46,6 +47,9 @@ ELEVATOR_ADJUST_RATIO = 0.05  # 4 樓以上有無電梯 ±5%
 ELEVATOR_MIN_FLOOR = 4
 RENOVATION_ORDER: dict[str, int] = {"老舊": 0, "一般": 1, "新裝潢": 2}
 RENOVATION_RATE_PER_LEVEL = 0.05  # 裝潢每差 1 級 ±5%
+RENOVATION_NEW_MAX_AGE = 10  # 代理規則：屋齡 <= 10 年視為新裝潢
+RENOVATION_OLD_MIN_AGE = 25  # 代理規則：屋齡 >= 25 年視為老舊
+DEFAULT_RENOVATION_LEVEL = "一般"
 
 # Critic 規則對齊常數（見 app/agents/critic/rules.py）
 WIDE_INTERVAL_THRESHOLD = 0.30
@@ -80,9 +84,36 @@ def infer_room_type(building_type: str | None, area_ping: float | None) -> str |
     """依建物型態與坪數推估 stats 統一房型；無法明確對應時回傳 None（不限）。"""
     if building_type == "套房大樓":
         return "獨立套房"
-    if area_ping is not None and area_ping < 15:
-        return "獨立套房"
+    if area_ping is not None:
+        if area_ping < 15:
+            return "獨立套房"
+        if area_ping >= 25:
+            return "整層住家"
     return None
+
+
+def filter_by_area(
+    comparables: Iterable[Mapping[str, Any]],
+    target_area_ping: float | None,
+    max_ratio: float = MAX_AREA_RATIO,
+) -> list[dict[str, Any]]:
+    """排除與目標坪數差距過大（預設超過一倍）的比較案例，避免套房混入整層住家。"""
+    if target_area_ping is None or target_area_ping <= 0:
+        return [dict(c) for c in comparables]
+
+    kept: list[dict[str, Any]] = []
+    for comp in comparables:
+        comp_area = comp.get("area_ping")
+        if comp_area is None:
+            kept.append(dict(comp))
+            continue
+        comp_val = float(comp_area)
+        if comp_val <= 0:
+            continue
+        ratio = max(comp_val / target_area_ping, target_area_ping / comp_val)
+        if ratio <= max_ratio:
+            kept.append(dict(comp))
+    return kept
 
 
 def _parse_event_date(value: Any) -> date | None:
@@ -111,6 +142,21 @@ def _infer_has_elevator(row: Mapping[str, Any]) -> bool | None:
     if btype == "公寓":
         return False
     return None
+
+
+def _infer_comp_renovation_level(comp: Mapping[str, Any]) -> str:
+    """決定比較案例的屋況等級：優先用原始欄位，缺失時以屋齡代理，再缺則用市場基準「一般」。"""
+    explicit = str(comp.get("renovation_level") or "")
+    if explicit in RENOVATION_ORDER:
+        return explicit
+    age = comp.get("building_age_years")
+    if age is not None:
+        age_val = float(age)
+        if age_val <= RENOVATION_NEW_MAX_AGE:
+            return "新裝潢"
+        if age_val >= RENOVATION_OLD_MIN_AGE:
+            return "老舊"
+    return DEFAULT_RENOVATION_LEVEL
 
 
 def row_to_comparable(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -322,13 +368,14 @@ def adjust_comparable(
         label = "目標有電梯" if t_elev else "目標無電梯"
         notes.append(f"{label}（{ratio:+.0%}）")
 
-    # 5. 裝潢等級調整（兩側皆有值時套用）
+    # 5. 裝潢等級調整（案例缺失時以屋齡或「一般」代理）
     t_reno = RENOVATION_ORDER.get(str(target_features.get("renovation_level") or ""))
-    c_reno = RENOVATION_ORDER.get(str(comp.get("renovation_level") or ""))
+    c_reno_label = _infer_comp_renovation_level(comp)
+    c_reno = RENOVATION_ORDER.get(c_reno_label)
     if t_reno is not None and c_reno is not None and t_reno != c_reno:
         ratio = (t_reno - c_reno) * RENOVATION_RATE_PER_LEVEL
         adjusted += normalized_rent * ratio
-        notes.append(f"裝潢差異（{ratio:+.0%}）")
+        notes.append(f"裝潢差異（比對案例 {c_reno_label}，{ratio:+.0%}）")
 
     if not notes:
         notes.append("條件相近，無須調整")

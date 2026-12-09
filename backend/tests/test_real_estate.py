@@ -10,6 +10,7 @@ from app.tools.real_estate import (
     STANDARD_UTILITY_FEES,
     adjust_comparable,
     estimate_rent_range,
+    filter_by_area,
     infer_room_type,
     normalize_all_in_rent,
     query_comparables,
@@ -209,7 +210,7 @@ def test_adjust_comparable_applies_available_features_and_skips_none():
         "area_ping": 12.0,  # +2 坪 → +1500 * 2 * 0.8 = +2400
         "housing_floor": 4,
         "has_elevator": True,  # 4 樓有電梯 vs 無電梯 → +5%
-        "renovation_level": "新裝潢",  # 案例缺值 → 跳過
+        "renovation_level": "新裝潢",  # 案例 20 年屋齡代理為「一般」→ +5%
     }
     target_listing = {"included_fees": [], "age_years": 10.0}  # 屋齡較新 10 年 → +5%
     adjusted = adjust_comparable(comp, target_features, target_listing)
@@ -269,3 +270,64 @@ def test_query_nearby_areas_collects_unique_areas():
     areas = query_nearby_areas(repo, lat=24.99, lng=121.55, room_type="獨立套房")
     assert len(areas) >= 1
     assert areas[0]["median_all_in"] == 15800
+
+
+# ---------- 7. 房型推論與坪數差距過濾（M3） ----------
+
+
+def test_infer_room_type_by_building_and_area():
+    assert infer_room_type("套房大樓", 20.0) == "獨立套房"
+    assert infer_room_type("公寓", 6.0) == "獨立套房"
+    assert infer_room_type("電梯大樓", 30.0) == "整層住家"
+    assert infer_room_type("公寓", 18.0) is None
+
+
+def test_filter_by_area_excludes_30_ping_for_6_ping_studio_and_narrows_range():
+    studios = [
+        {"id": f"s{i}", "rent": 11000 + i * 500, "area_ping": 6.0 + i * 0.5}
+        for i in range(5)
+    ]
+    whole_floors = [
+        {"id": f"w{i}", "rent": 30000 + i * 2000, "area_ping": 30.0}
+        for i in range(3)
+    ]
+    mixed = studios + whole_floors
+
+    unfiltered_est = estimate_rent_range([c["rent"] for c in mixed])
+    filtered = filter_by_area(mixed, target_area_ping=6.0)
+    filtered_est = estimate_rent_range([c["rent"] for c in filtered])
+
+    assert all(c["area_ping"] <= 12.0 for c in filtered)
+    assert len(filtered) == 5
+    unfiltered_rel = (unfiltered_est.high - unfiltered_est.low) / unfiltered_est.point
+    filtered_rel = (filtered_est.high - filtered_est.low) / filtered_est.point
+    assert filtered_rel < unfiltered_rel
+
+
+# ---------- 8. 屋況代理與價格影響（N5） ----------
+
+
+def test_renovation_level_affects_point_estimate_when_comp_lacks_label():
+    comps = [
+        {
+            "id": f"c{i}",
+            "source": "591",
+            "rent": 15000 + i * 200,
+            "area_ping": 8.0,
+            "building_age_years": 15.0,
+            "renovation_level": None,
+            "included_fees": [],
+        }
+        for i in range(5)
+    ]
+    new_adjusted = [
+        adjust_comparable(c, {"area_ping": 8.0, "renovation_level": "新裝潢"}, {})
+        for c in comps
+    ]
+    old_adjusted = [
+        adjust_comparable(c, {"area_ping": 8.0, "renovation_level": "老舊"}, {})
+        for c in comps
+    ]
+    new_est = estimate_rent_range([c["adjusted_rent"] for c in new_adjusted])
+    old_est = estimate_rent_range([c["adjusted_rent"] for c in old_adjusted])
+    assert new_est.point > old_est.point
