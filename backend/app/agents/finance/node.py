@@ -7,7 +7,8 @@
 
 輸入（讀取 state 的這些 key；財務專用，尚未列入 state.py，之後要和組內討論再決定是否上收）：
 - listings: list[dict]  物件清單（欄位見 pipeline.ListingInput，皆可缺漏）
-- tenant: dict          使用者資料（student_category / is_taipei_registered / occupants）
+- tenant: dict          使用者資料（student_category / is_taipei_registered /
+                        occupants / commute_destination / commute_mode）
 - assumptions: dict     覆寫假設值（見 pipeline.FinanceAssumptions）
 
 輸出（皆以 finance_ 為前綴，避免與其他 Agent 的欄位衝突；金額單位元/月）：
@@ -17,7 +18,6 @@
 
 TODO(練習 6 之後)：
 - 把純函數用 @tool 包裝（langchain_core.tools.tool），讓 LLM 版節點可以呼叫
-- 通勤成本串接（目前為佔位值，結果會標記 status="placeholder"）
 - LLM 負責：把問題清單改寫成自然語言、解讀敏感度結果（不得自行算數字）
 - 決定是否把 finance_* 欄位正式放進 state.py（需全組討論）
 """
