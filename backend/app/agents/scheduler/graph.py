@@ -1,6 +1,7 @@
 """行程管家 Agent 的 LangGraph 圖（自己的 State，見 scheduler/state.py；之後由主圖當子圖接入）。
 
-    START → interpret（看懂文字描述）→ enrich（長期記憶、地址轉座標、查資料庫）
+    START → validate（格式錯 → END）→ interpret（看懂文字描述）
+          → enrich（長期記憶、地址轉座標、查資料庫）
           → understand ─┬─ 缺資料 → ask_user（問使用者）→ enrich
                                             └─ plan ─┬─ 全部排得進 → recommend
                                                      └─ negotiate ─┬─ 財務精算反對 → plan
@@ -45,7 +46,9 @@ from app.agents.scheduler.node import (
     route_after_negotiate,
     route_after_plan,
     route_after_understand,
+    route_after_validate,
     understand_node,
+    validate_node,
 )
 from app.agents.scheduler.state import SchedulerState
 from app.agents.scheduler.tool_client import SchedulingTools
@@ -83,6 +86,7 @@ def build_scheduler_graph(
     def finalize(state: SchedulerState) -> dict:
         return finalize_node(state, memory)
 
+    builder.add_node("validate", validate_node)
     builder.add_node("interpret", interpret_node)
     builder.add_node("enrich", enrich)
     builder.add_node("understand", understand_node)
@@ -93,7 +97,10 @@ def build_scheduler_graph(
     builder.add_node("confirm", confirm_node)
     builder.add_node("finalize", finalize)
 
-    builder.add_edge(START, "interpret")
+    builder.add_edge(START, "validate")
+    builder.add_conditional_edges(
+        "validate", route_after_validate, {"interpret": "interpret", "end": END}
+    )
     builder.add_edge("interpret", "enrich")
     builder.add_edge("enrich", "understand")
     builder.add_conditional_edges("understand", route_after_understand, ["ask_user", "plan"])
