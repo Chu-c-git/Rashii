@@ -693,4 +693,4 @@ def run_finance(
             fetcher=fetcher,
         ),
         "finance_notes": notes,
-        }
+    }

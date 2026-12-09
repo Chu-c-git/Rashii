@@ -203,4 +203,4 @@ def get_commute_time(
         return _fallback("invalid_duration")
     return CommuteResult(
         minutes=math.ceil(minutes), source="google", distance_km=distance, mode=mode
-        )
+    )
