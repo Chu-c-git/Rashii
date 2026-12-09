@@ -242,8 +242,8 @@ def _resolve_commute(
         return None, None, fallback_cost, "placeholder"
 
     mode: TravelMode = (
-    listing.commute_mode or tenant.commute_mode or assumptions.default_commute_mode
-)
+        listing.commute_mode or tenant.commute_mode or assumptions.default_commute_mode
+    )
     if listing.commute_mode is None and tenant.commute_mode is None:
         _note(
             result,
@@ -693,4 +693,4 @@ def run_finance(
             fetcher=fetcher,
         ),
         "finance_notes": notes,
-    }
+        }
