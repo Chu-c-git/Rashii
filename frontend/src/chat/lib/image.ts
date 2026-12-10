@@ -1,6 +1,6 @@
 // 照片壓縮：長邊縮到 MAX_EDGE_PX 以內，轉成 JPEG data URL
 
-export const MAX_EDGE_PX = 1280;
+const MAX_EDGE_PX = 1280;
 
 /** 依長邊上限算出縮放後尺寸（不放大） */
 export function fitSize(width: number, height: number, maxEdge = MAX_EDGE_PX) {

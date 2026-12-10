@@ -17,17 +17,8 @@ const AGENTS: Record<string, AgentLabel> = {
   report: { key: "report", label: "報告彙整", color: "#a04a4a" },
 };
 
-/** 由上到下的顯示順序（同總控流程） */
-export const AGENT_ORDER = [
-  "chat",
-  "dispatcher",
-  "spatial",
-  "market",
-  "critic",
-  "finance",
-  "scheduler",
-  "report",
-];
+/** 由上到下的顯示順序（同總控流程；依 AGENTS 宣告順序） */
+export const AGENT_ORDER = Object.keys(AGENTS);
 
 const AGENT_OF_NODE: Record<string, string> = {
   chat_input: "chat",

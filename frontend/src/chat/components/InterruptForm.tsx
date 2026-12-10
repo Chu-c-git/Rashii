@@ -4,13 +4,6 @@ import ImageUpload from "./ImageUpload";
 import "./chat-components.css";
 
 type Payload<T extends string> = Extract<InterruptFormProps["payload"], { type: T }>;
-type Submit = (answer: Record<string, unknown>) => void;
-
-const FIELD_LABELS: Record<string, string> = {
-  photos: "照片",
-  address: "地址",
-  asking_rent_ntd: "開價（元/月）",
-};
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -40,12 +33,12 @@ function NeedInput({ payload, onResolve, disabled }: InterruptFormProps) {
     <>
       <div>{p.reason}</div>
       {wants("photos") && (
-        <Field label={FIELD_LABELS.photos}>
+        <Field label="照片">
           <ImageUpload photos={photos} onChange={setPhotos} disabled={disabled} />
         </Field>
       )}
       {wants("address") && (
-        <Field label={FIELD_LABELS.address}>
+        <Field label="地址">
           <input
             className="rc-input"
             value={address}
@@ -54,7 +47,7 @@ function NeedInput({ payload, onResolve, disabled }: InterruptFormProps) {
         </Field>
       )}
       {wants("asking_rent_ntd") && (
-        <Field label={FIELD_LABELS.asking_rent_ntd}>
+        <Field label="開價（元/月）">
           <input
             className="rc-input"
             type="number"
@@ -207,7 +200,6 @@ function Confirm({ payload, onResolve, disabled }: InterruptFormProps) {
     cost?: { total_ntd?: number } | null;
     explanation?: string[];
   };
-  const choose: Submit = (a) => onResolve(a);
 
   return (
     <>
@@ -241,7 +233,7 @@ function Confirm({ payload, onResolve, disabled }: InterruptFormProps) {
         <button
           className="rc-btn accent"
           disabled={disabled}
-          onClick={() => choose({ choice: "recommended" })}
+          onClick={() => onResolve({ choice: "recommended" })}
         >
           採用推薦
         </button>
@@ -251,7 +243,7 @@ function Confirm({ payload, onResolve, disabled }: InterruptFormProps) {
             className="rc-btn ghost"
             disabled={disabled}
             title={a.summary}
-            onClick={() => choose({ choice: a.kind })}
+            onClick={() => onResolve({ choice: a.kind })}
           >
             {a.summary}（{a.total_ntd} 元）
           </button>
@@ -259,7 +251,7 @@ function Confirm({ payload, onResolve, disabled }: InterruptFormProps) {
         <button
           className="rc-btn ghost"
           disabled={disabled}
-          onClick={() => choose({ cancel: true })}
+          onClick={() => onResolve({ cancel: true })}
         >
           取消
         </button>
