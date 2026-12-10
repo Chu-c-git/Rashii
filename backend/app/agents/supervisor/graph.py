@@ -38,8 +38,13 @@ def make_estimate_node(subgraph) -> Callable:
 
     def estimate(state: SupervisorState, config) -> dict:
         sub_input = {k: state[k] for k in RENT_KEYS if k in state}
-        # 補照後重估是新的一次審查，不能拿上次的問題數判斷「有沒有改善」
+        # 補照後重估是新的一次審查：清掉上一輪的退回次數、意見與判決，
+        # 否則 Critic 會沿用舊的 revision_count 直接 escalate，或拿上次的問題數判斷「有沒有改善」
         sub_input["critic_issue_count"] = None
+        sub_input["revision_count"] = 0
+        sub_input["critic_notes"] = []
+        sub_input["critic_feedback"] = []
+        sub_input["critic_verdict"] = None
         result = subgraph.invoke(sub_input, config)
         out = {k: result[k] for k in RENT_KEYS if k in result and k not in ACCUMULATED_KEYS}
         for key in ACCUMULATED_KEYS:
