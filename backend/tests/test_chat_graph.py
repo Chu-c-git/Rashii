@@ -1,4 +1,5 @@
-"""聊天外殼圖：chat_input / chat_reply 純函式，以及替身總控子圖（含 interrupt）。不呼叫 LLM。"""
+"""聊天外殼圖：chat_input / chat_reply 純函式、追問分流，以及替身總控子圖（含 interrupt）。
+不呼叫真的 LLM（追問用 RecordingLLM 替身）。"""
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
@@ -10,6 +11,9 @@ from app.agents.chat.graph import (
     build_chat_graph,
     chat_input,
     chat_reply,
+    followup_context,
+    price_line,
+    route_after_input,
 )
 from app.agents.state import SupervisorState
 
@@ -93,3 +97,74 @@ def test_chat_graph_runs_through_interrupt_and_resume():
     assert done["address"] == "台北市文山區"
     assert done["report"] == REPORT
     assert "偏貴" in done["messages"][-1].content
+
+
+# ---------- 追問分流 ----------
+
+
+class RecordingLLM:
+    """追問用的 LLM 替身：記下收到的 prompt，回傳固定答案。"""
+
+    def __init__(self, answer: str):
+        self.answer = answer
+        self.prompt: list = []
+
+    def invoke(self, prompt):
+        self.prompt = prompt
+        return AIMessage(self.answer)
+
+
+def test_chat_input_followup_when_report_exists():
+    state = {"messages": [HumanMessage("為什麼這樣判斷？")], "report": REPORT}
+    assert chat_input(state) == {"chat_mode": "followup", "chat_new_photos": False}
+    assert route_after_input({"chat_mode": "followup"}) == "chat_followup"
+
+
+def test_chat_input_new_url_or_photos_starts_new_analysis():
+    url_msg = {"messages": [HumanMessage("換這間 https://rent.591.com.tw/1")], "report": REPORT}
+    photo_msg = {"messages": [HumanMessage("看照片")], "report": REPORT, "chat_new_photos": True}
+    for state in (url_msg, photo_msg):
+        update = chat_input(state)
+        assert update["chat_mode"] == "analyze" and update["report"] is None
+        assert update["chat_new_photos"] is False
+        assert route_after_input(update) == "rashii"
+
+
+def test_price_line_in_range_and_out_of_range():
+    in_range = {"price": {"asking_ntd": 26000, "estimate": {"high": 45200}, "gap_pct": 0.0}}
+    assert price_line(in_range) == "- 開價落在估價區間內"
+    assert price_line(REPORT) == "- 開價高於區間上限 15.2%"
+    low = {"price": {"asking_ntd": 9000, "estimate": {"high": 18000}, "gap_pct": 10.0}}
+    assert price_line(low) == "- 開價低於區間下限 10.0%"
+
+
+def test_followup_context_excludes_photos():
+    context = followup_context({"photos": ["data:image/jpeg;base64,AAAA"], "report": REPORT})
+    assert "base64" not in context and "偏貴" in context
+
+
+def test_second_message_is_followup_without_rerunning_supervisor():
+    calls = []
+
+    def report(state: SupervisorState) -> dict:
+        calls.append(1)
+        return {"report": REPORT}
+
+    builder = StateGraph(SupervisorState)
+    builder.add_node("report", report)
+    builder.add_edge(START, "report")
+    builder.add_edge("report", END)
+    llm = RecordingLLM("因為開價落在估價區間內。")
+    graph = build_chat_graph(MemorySaver(), supervisor=builder.compile(), llm=llm)
+    config = {"configurable": {"thread_id": "t2"}}
+
+    graph.invoke({"messages": [HumanMessage("估價")]}, config)
+    # 報告彙整會 append 一則 JSON 訊息；追問時不該把它交給 LLM
+    graph.update_state(config, {"messages": [AIMessage('{"raw": 1}')]})
+    done = graph.invoke({"messages": [HumanMessage("判斷理由是什麼？")]}, config)
+
+    assert len(calls) == 1
+    assert done["messages"][-1].content == "因為開價落在估價區間內。"
+    assert done["report"] == REPORT  # 追問不會清掉上一輪的結果
+    assert "偏貴" in llm.prompt[0].content  # 分析結果放在 system prompt
+    assert not any(m.content == '{"raw": 1}' for m in llm.prompt)

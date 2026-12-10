@@ -134,8 +134,8 @@ function ChatBody(props: {
     const content = text.trim();
     if (!content || running) return;
     setError("");
-    // 照片放進 state.photos（chat_input 會讀取）；送出後清空預覽
-    if (photos.length) agent.setState({ ...agent.state, photos });
+    // 照片放進 state.photos；chat_new_photos 告訴 chat_input 這次要重新分析（否則視為追問）
+    if (photos.length) agent.setState({ ...agent.state, photos, chat_new_photos: true });
     agent.addMessage({ id: crypto.randomUUID(), role: "user", content });
     setText("");
     setPhotos([]);
