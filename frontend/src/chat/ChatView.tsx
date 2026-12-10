@@ -102,7 +102,10 @@ function ChatBody(props: {
   const endRef = useRef<HTMLDivElement>(null);
   const running = agent.isRunning;
 
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [agent.messages, running]);
+  // 大括號不可省：新版瀏覽器的 scrollIntoView 會回傳 Promise，被 React 當成 cleanup 會整頁崩潰
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [agent.messages, running]);
 
   const run = () =>
     copilotkit.runAgent({ agent }).catch((e: Error) => setError(`執行失敗：${e.message}`));
