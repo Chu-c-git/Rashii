@@ -1,6 +1,6 @@
 // Prototype 用的假資料，之後會改成後端回傳
 
-export type View = "landing" | "home" | "compare" | "route" | "about";
+export type View = "chat" | "landing" | "home" | "compare" | "route" | "about";
 
 export const IMAGES = {
   upload:
