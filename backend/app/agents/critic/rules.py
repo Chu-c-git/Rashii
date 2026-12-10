@@ -7,6 +7,8 @@
   - message：給人看的說明
 """
 
+from statistics import median
+
 from app.agents.state import (
     Comparable,
     CriticIssue,
@@ -20,6 +22,9 @@ MIN_FEATURE_CONFIDENCE = 0.5  # 被引用的特徵信心低於此值 → 退回�
 MIN_COMPARABLES = 5  # 比較案例少於此筆數 → 退回市場分析
 MAX_RELATIVE_WIDTH = 0.30  # 區間寬度 ÷ 點估計 超過此值視為「區間很寬」
 HIGH_CONFIDENCE = 0.70  # 區間很寬時，信心不應高於此值
+DISPERSION_RENT_RATIO = 1.5  # 案例租金高於中位數 ×1.5 或低於中位數 ÷1.5 → 視為離群
+DISPERSION_AREA_RATIO = 2.0  # 案例坪數高於中位數 ×2 或低於中位數 ÷2 → 視為離群（套房混入整層住家）
+MIN_COMPARABLES_FOR_DISPERSION = 3  # 少於此筆數無法判斷離散度（交給案例數量規則）
 
 
 def check_cited_features(
@@ -97,6 +102,50 @@ def check_comparable_count(comparables: list[Comparable]) -> list[CriticIssue]:
     return []
 
 
+def _outside(value: float, center: float, ratio: float) -> bool:
+    """value 是否高於 center × ratio 或低於 center ÷ ratio。"""
+    return value > center * ratio or value < center / ratio
+
+
+def check_dispersion(comparables: list[Comparable]) -> list[CriticIssue]:
+    """比較案例彼此差異過大（例如套房混入整層住家）→ 估價區間失真，退回市場分析收緊條件。
+
+    以中位數為基準找離群案例：租金（優先用調整後租金）或坪數偏離中位數太多者。
+    用中位數而非平均，避免離群值本身把基準拉偏。
+    """
+    if len(comparables) < MIN_COMPARABLES_FOR_DISPERSION:
+        return []
+
+    rents = {c.id: float(c.adjusted_rent or c.rent) for c in comparables}
+    areas = {c.id: c.area_ping for c in comparables if c.area_ping}
+    rent_center = median(rents.values())
+    area_center = median(areas.values()) if len(areas) >= MIN_COMPARABLES_FOR_DISPERSION else None
+
+    outliers = [
+        c.id
+        for c in comparables
+        if _outside(rents[c.id], rent_center, DISPERSION_RENT_RATIO)
+        or (
+            area_center is not None
+            and c.id in areas
+            and _outside(areas[c.id], area_center, DISPERSION_AREA_RATIO)
+        )
+    ]
+    if not outliers:
+        return []
+    return [
+        CriticIssue(
+            target="market",
+            code="high_dispersion",
+            comparable_ids=outliers,
+            message=(
+                f"比較案例差異過大：{', '.join(outliers)} 的租金或坪數與其他案例差距過大"
+                f"（租金中位數 {rent_center:,.0f} 元/月），請鎖定房型並排除離群案例後重新估價"
+            ),
+        )
+    ]
+
+
 def check_price_order(estimate: RentEstimate) -> list[CriticIssue]:
     """必須 下限 ≤ 點估計 ≤ 上限。"""
     if not (estimate.low <= estimate.point <= estimate.high):
@@ -142,6 +191,7 @@ def run_all_checks(
         *check_cited_features(estimate, features),
         *check_cited_comparables(estimate, comparables),
         *check_comparable_count(comparables),
+        *check_dispersion(comparables),
         *check_price_order(estimate),
         *check_width_vs_confidence(estimate),
     ]

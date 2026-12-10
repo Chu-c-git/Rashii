@@ -7,6 +7,7 @@ from app.agents.critic.rules import (
     check_cited_comparables,
     check_cited_features,
     check_comparable_count,
+    check_dispersion,
     check_price_order,
     check_width_vs_confidence,
 )
@@ -242,3 +243,59 @@ def test_critic_outputs_feedback_matching_notes():
 
 def test_approve_has_empty_feedback():
     assert critic_node(make_state())["critic_feedback"] == []
+
+
+# ---------- 離散度（#19 N6）----------
+
+
+def _comp(cid, rent, area):
+    return Comparable(id=cid, source="實價登錄", rent=rent, area_ping=area)
+
+
+def _n6_comparables():
+    return [
+        _comp("a", 11000, 6.0),
+        _comp("b", 12200, 7.0),
+        _comp("c", 13000, 8.0),
+        _comp("d", 13999, 9.5),
+        _comp("e", 29000, 28.0),
+        _comp("f", 35000, 32.0),
+    ]
+
+
+def test_dispersion_flags_whole_floor_mixed_into_suites():
+    """6 坪套房的案例混入 28、32 坪整層住家 → 列出這兩筆離群案例。"""
+    issues = check_dispersion(_n6_comparables())
+    assert [i.code for i in issues] == ["high_dispersion"]
+    assert issues[0].target == "market"
+    assert issues[0].comparable_ids == ["e", "f"]
+
+
+def test_dispersion_ok_for_similar_comparables():
+    comps = [_comp(f"c{i}", 9000 + i * 150, 7.0 + i * 0.3) for i in range(6)]
+    assert check_dispersion(comps) == []
+
+
+def test_dispersion_uses_area_even_when_rent_looks_normal():
+    """租金接近但坪數差很多（例如雅房混入整層）也算離散度過高。"""
+    comps = [_comp("a", 10000, 6.0), _comp("b", 10500, 7.0), _comp("c", 11000, 25.0)]
+    assert check_dispersion(comps)[0].comparable_ids == ["c"]
+
+
+def test_dispersion_skipped_with_too_few_comparables():
+    assert check_dispersion([_comp("a", 10000, 6.0), _comp("b", 30000, 30.0)]) == []
+
+
+def test_critic_redo_market_on_high_dispersion_even_with_low_confidence():
+    """#19 N6：信心很低時寬區間規則不觸發，但離散度規則仍應退回市場分析。"""
+    est = make_estimate(
+        low=11000,
+        point=13999,
+        high=35000,
+        confidence=0.2,
+        cited_features=["renovation_level"],
+        cited_comparables=["a", "b"],
+    )
+    result = critic_node(make_state(comparables=_n6_comparables(), estimate=est))
+    assert result["critic_verdict"] == "redo_market"
+    assert [i.code for i in result["critic_feedback"]] == ["high_dispersion"]

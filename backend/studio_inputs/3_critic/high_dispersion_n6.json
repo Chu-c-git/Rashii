@@ -1,5 +1,5 @@
 {
-  "description": "邊界：重現 591 實測（內湖 6 坪分租套房），比較案例混入 28、32 坪整層住家，區間 11,000～35,000、點估計 13,999、信心 0.2（比較案例為手寫假資料，數字對齊實測）。目前行為：critic_verdict = \"approve\"——因為信心很低，寬區間規則不觸發，也沒有離散度規則（#19 N6）。修正後預期：critic_verdict = \"redo_market\"，critic_feedback 含新的 code（例如 high_dispersion）。這份估價也可貼進 6_reporter/wide_interval_n4 測 #22 N4。",
+  "description": "邊界：重現 591 實測（內湖 6 坪分租套房），比較案例混入 28、32 坪整層住家，區間 11,000～35,000、點估計 13,999、信心 0.2（比較案例為手寫假資料，數字對齊實測）。修正前：信心很低使寬區間規則不觸發，又沒有離散度規則，結果 approve（#19 N6）。目前行為：離散度規則找出 591-22402222、lvr-neihu-104 兩筆離群案例，critic_verdict 為 redo_market，critic_feedback 為 high_dispersion。這份估價也可貼進 6_reporter/wide_interval_n4 測 #22 N4。",
   "graph": "3_critic",
   "issues": [
     "#19 N6",
@@ -7,7 +7,10 @@
   ],
   "offline_invoke": true,
   "offline_expect": {
-    "critic_verdict": "approve"
+    "critic_verdict": "redo_market",
+    "critic_feedback.0.code": "high_dispersion",
+    "critic_feedback.0.comparable_ids.0": "591-22402222",
+    "critic_feedback.0.comparable_ids.1": "lvr-neihu-104"
   },
   "input": {
     "location": [
