@@ -81,7 +81,7 @@ function interruptPayload(
 /** reporter 會 append 一則 JSON 字串的 AIMessage（給程式讀），不顯示；除錯面板看得到 */
 function isJsonObject(text: string): boolean {
   try {
-    return typeof JSON.parse(text) === "object";
+    return /^[{[]/.test(text.trim()) && !!JSON.parse(text);
   } catch {
     return false;
   }
@@ -99,7 +99,6 @@ function ChatBody(props: {
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<PhotoDataUrl[]>([]);
   const [error, setError] = useState("");
-  const [threadId, setThreadId] = useState(agent.threadId);
   const endRef = useRef<HTMLDivElement>(null);
   const running = agent.isRunning;
 
@@ -154,7 +153,6 @@ function ChatBody(props: {
     agent.setState({});
     clearAll();
     setError("");
-    setThreadId(agent.threadId);
   };
 
   const messages = agent.messages.filter(
@@ -182,7 +180,7 @@ function ChatBody(props: {
           <Plus size={15} /> 新對話
         </button>
         <code className="chat-thread" title="thread_id">
-          {threadId}
+          {agent.threadId}
         </code>
       </div>
 
@@ -244,7 +242,12 @@ function ChatBody(props: {
       </div>
 
       <div className="chat-debug">
-        <DebugPanel threadId={threadId} state={agent.state} events={events} onClear={clearEvents} />
+        <DebugPanel
+          threadId={agent.threadId}
+          state={agent.state}
+          events={events}
+          onClear={clearEvents}
+        />
       </div>
     </div>
   );
