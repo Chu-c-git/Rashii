@@ -299,3 +299,72 @@ def test_critic_redo_market_on_high_dispersion_even_with_low_confidence():
     result = critic_node(make_state(comparables=_n6_comparables(), estimate=est))
     assert result["critic_verdict"] == "redo_market"
     assert [i.code for i in result["critic_feedback"]] == ["high_dispersion"]
+
+
+# ---------- 重複低信心欄位（#19 C2）----------
+
+
+def _prev_low(field):
+    return [
+        {
+            "target": "features",
+            "code": "low_feature_confidence",
+            "field": field,
+            "message": f"特徵「{field}」信心不足",
+        }
+    ]
+
+
+def test_repeated_low_confidence_field_escalates_with_clear_reason():
+    """building_type 上一輪已點名、重看後仍低信心 → 不再退回，註明需使用者補照。"""
+    result = critic_node(
+        make_state(
+            features=make_features(building_conf=0.3),
+            revision_count=1,
+            critic_issue_count=1,
+            critic_feedback=_prev_low("building_type"),
+        )
+    )
+    assert result["critic_verdict"] == "escalate"
+    assert "building_type" in result["critic_notes"][0]
+    assert "需使用者確認或補照" in result["critic_notes"][0]
+    assert "revision_count" not in result
+
+
+def test_repeated_field_plus_market_problem_redoes_market_not_spatial():
+    """重複欄位以外還有市場問題 → 退回市場分析，不再為該欄位退回空間鑑識。"""
+    result = critic_node(
+        make_state(
+            features=make_features(building_conf=0.3),
+            comparables=make_comparables(3),
+            revision_count=1,
+            critic_issue_count=3,
+            critic_feedback=_prev_low("building_type"),
+        )
+    )
+    assert result["critic_verdict"] == "redo_market"
+    assert "需使用者確認或補照" in result["critic_notes"][0]
+
+
+def test_newly_low_field_still_redoes_features():
+    """上一輪點名的是別的欄位，本輪新出現的低信心欄位仍照常退回空間鑑識。"""
+    result = critic_node(
+        make_state(
+            features=make_features(building_conf=0.3),
+            revision_count=1,
+            critic_issue_count=2,
+            critic_feedback=_prev_low("renovation_level"),
+        )
+    )
+    assert result["critic_verdict"] == "redo_features"
+
+
+def test_first_round_ignores_leftover_feedback():
+    """第一次審查（revision_count = 0）不看殘留的 critic_feedback。"""
+    result = critic_node(
+        make_state(
+            features=make_features(building_conf=0.3),
+            critic_feedback=_prev_low("building_type"),
+        )
+    )
+    assert result["critic_verdict"] == "redo_features"

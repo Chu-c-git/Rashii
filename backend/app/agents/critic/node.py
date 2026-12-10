@@ -23,6 +23,10 @@ def critic_node(state: RentState) -> dict:
       3. 已退回 MAX_REVISIONS 次，或問題沒有比上一輪少 → escalate（低信心輸出）
       4. 有特徵問題 → redo_features（特徵是估價的上游，優先修）；否則 → redo_market
 
+    重複低信心欄位（#19 C2）：同一個特徵上一輪已被點名、退回重看後仍低信心或沒有值，
+    代表照片本身無法判斷，不再為它退回空間鑑識；改在 critic_notes 註明需使用者確認或補照。
+    只剩這類問題時直接 escalate；還有其他可修的問題時，照常退回處理那些。
+
     TODO(練習 2 進階)：
       - 改用 LLM 檢核（規則保留作為保底），可處理「偏離有合理原因」→ approve 並註記
       - data_conflicts（任務分派 Agent 提案中的欄位）上線後，納入特徵歸因
@@ -52,6 +56,19 @@ def critic_node(state: RentState) -> dict:
     if not issues:
         return _result("approve", [], round_no, issue_count=0)
 
+    # #19 C2：上一輪已點名、這一輪仍低信心的特徵 → 重看照片也沒用，不再為它退回
+    stuck_fields = (
+        _repeated_feature_fields(issues, state.get("critic_feedback"))
+        if revision_count >= 1
+        else []
+    )
+    fixable = [i for i in issues if not (i.target == "features" and i.field in stuck_fields)]
+    if stuck_fields:
+        notes = [
+            f"特徵「{'、'.join(stuck_fields)}」連續兩輪信心不足，照片無法判斷，需使用者確認或補照",
+            *notes,
+        ]
+
     previous = state.get("critic_issue_count")
     if revision_count >= MAX_REVISIONS:
         return _result(
@@ -61,6 +78,9 @@ def critic_node(state: RentState) -> dict:
             issue_count=len(issues),
             feedback=issues,
         )
+    if not fixable:
+        # 剩下的問題都是照片無法判斷的欄位，再退回也不會改善
+        return _result("escalate", notes, round_no, issue_count=len(issues), feedback=issues)
     # 只有真的退回過（revision_count ≥ 1）才比較「是否改善」；第一次審查沒有上一輪可比
     if revision_count >= 1 and previous is not None and len(issues) >= previous:
         return _result(
@@ -74,7 +94,7 @@ def critic_node(state: RentState) -> dict:
             feedback=issues,
         )
 
-    verdict = "redo_features" if _has_target(issues, "features") else "redo_market"
+    verdict = "redo_features" if _has_target(fixable, "features") else "redo_market"
     result = _result(verdict, notes, round_no, issue_count=len(issues), feedback=issues)
     result["revision_count"] = revision_count + 1
     return result
@@ -105,6 +125,24 @@ def _as_model(value, model):
     if value is None or isinstance(value, model):
         return value
     return model.model_validate(value)
+
+
+_FEATURE_CODES = ("low_feature_confidence", "missing_feature_value")
+
+
+def _repeated_feature_fields(issues: list[CriticIssue], previous_feedback) -> list[str]:
+    """本輪與上一輪都被點名（低信心或沒有值）的特徵欄位，依本輪順序回傳。"""
+    previous_fields = set()
+    for item in previous_feedback or []:
+        prev = _as_model(item, CriticIssue)
+        if prev.code in _FEATURE_CODES and prev.field:
+            previous_fields.add(prev.field)
+    repeated: list[str] = []
+    for issue in issues:
+        if issue.code in _FEATURE_CODES and issue.field in previous_fields:
+            if issue.field not in repeated:
+                repeated.append(issue.field)
+    return repeated
 
 
 def _has_target(issues: list[CriticIssue], target: str) -> bool:
