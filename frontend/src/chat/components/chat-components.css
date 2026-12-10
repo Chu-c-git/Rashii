@@ -1,0 +1,219 @@
+/* 聊天元件樣式：class 一律 rc- 前綴；色系參考 prototype.css（#355e5c 主色、#d06f3f 強調） */
+.rc-btn {
+  border: 1px solid #355e5c;
+  background: #355e5c;
+  color: #fff;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.rc-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.rc-btn.ghost {
+  background: #fff;
+  color: #355e5c;
+}
+.rc-btn.accent {
+  background: #d06f3f;
+  border-color: #d06f3f;
+}
+.rc-btn.sm {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+.rc-card {
+  background: #fff;
+  border: 1px solid #e6e8e2;
+  border-radius: 10px;
+  padding: 12px;
+}
+.rc-muted {
+  color: #6b746d;
+  font-size: 12px;
+}
+.rc-warn {
+  background: #fdf1e8;
+  color: #a4501f;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.rc-input,
+.rc-textarea,
+.rc-select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #e6e8e2;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 14px;
+  background: #fff;
+}
+.rc-textarea {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  min-height: 80px;
+}
+.rc-pre {
+  background: #f8f8f5;
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 12px;
+  overflow: auto;
+  max-height: 360px;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ImageUpload */
+.rc-upload-drop {
+  border: 1.5px dashed #9aa39c;
+  border-radius: 10px;
+  padding: 14px;
+  text-align: center;
+  color: #6b746d;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+}
+.rc-upload-drop:hover,
+.rc-upload-drop:focus,
+.rc-upload-drop.over {
+  border-color: #355e5c;
+  background: #edf0ec;
+}
+.rc-upload-drop.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.rc-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.rc-thumb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+.rc-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #e6e8e2;
+}
+.rc-thumb button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: #d06f3f;
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+/* AgentActivity */
+.rc-now {
+  font-size: 18px;
+  font-weight: 600;
+  color: #355e5c;
+  margin-bottom: 10px;
+}
+.rc-group {
+  border-left: 4px solid var(--rc-color, #9aa39c);
+  padding: 4px 0 4px 10px;
+  margin-bottom: 10px;
+}
+.rc-group-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+.rc-step {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  padding: 2px 0;
+}
+.rc-step.running {
+  color: #d06f3f;
+  font-weight: 600;
+}
+.rc-step.error {
+  color: #b3261e;
+}
+
+/* DebugPanel */
+.rc-debug-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.rc-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+  align-items: center;
+}
+.rc-tab {
+  border: none;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.rc-tab.active {
+  background: #355e5c;
+  color: #fff;
+}
+.rc-event {
+  border-bottom: 1px solid #edf0ec;
+  font-size: 12px;
+  padding: 3px 0;
+}
+.rc-event summary {
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+}
+
+/* InterruptForm */
+.rc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.rc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* StudioInputPicker */
+.rc-picker-desc {
+  margin-top: 6px;
+}
