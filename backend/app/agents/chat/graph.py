@@ -62,9 +62,11 @@ def chat_input(state: ChatState) -> dict:
     return update
 
 
-def format_reply(report: dict | None, pending: list[str]) -> str:
+def chat_reply(state: ChatState) -> dict:
+    """把報告與待確認項目整理成一則繁中 markdown 回覆（不用 LLM）。"""
+    report = state.get("report")
     if not report:
-        return "這次沒有產生評估報告。"
+        return {"messages": [AIMessage(content="這次沒有產生評估報告。")]}
     lines = ["## 評估結果", f"- 判斷：**{(report.get('verdict') or {}).get('label', '無法判斷')}**"]
     price = report.get("price")
     if price:
@@ -79,15 +81,9 @@ def format_reply(report: dict | None, pending: list[str]) -> str:
         lines.append(f"- 淨每月成本：{net_total:,.0f} 元/月")
     if report.get("schedule"):
         lines.append("- 已排出看房行程")
-    if pending:
+    if pending := state.get("pending_confirmations"):
         lines += ["", "### 待確認", *(f"- {item}" for item in pending)]
-    return "\n".join(lines)
-
-
-def chat_reply(state: ChatState) -> dict:
-    """把報告與待確認項目整理成一則繁中 markdown 回覆（不用 LLM）。"""
-    reply = format_reply(state.get("report"), state.get("pending_confirmations") or [])
-    return {"messages": [AIMessage(content=reply)]}
+    return {"messages": [AIMessage(content="\n".join(lines))]}
 
 
 def build_chat_graph(checkpointer=None, supervisor=None):

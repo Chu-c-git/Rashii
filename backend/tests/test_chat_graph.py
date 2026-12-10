@@ -10,7 +10,6 @@ from app.agents.chat.graph import (
     build_chat_graph,
     chat_input,
     chat_reply,
-    format_reply,
 )
 from app.agents.state import SupervisorState
 
@@ -81,7 +80,7 @@ def test_chat_reply_formats_report_and_pending():
 
 
 def test_chat_reply_without_report():
-    assert "沒有產生" in format_reply(None, [])
+    assert "沒有產生" in chat_reply({})["messages"][0].content
 
 
 def test_chat_graph_runs_through_interrupt_and_resume():
