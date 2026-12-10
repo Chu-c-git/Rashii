@@ -4,6 +4,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
+from app.agents.graph import build_graph
+from app.agents.market.graph import build_market_graph
+from app.agents.market.tool_client import LocalMarketTools
 from app.agents.scheduler.state import SchedulerState
 from app.agents.state import CriticIssue, Listing, PropertyFeatures, RentEstimate, RentState
 from app.agents.supervisor.graph import (
@@ -11,6 +14,8 @@ from app.agents.supervisor.graph import (
     make_estimate_node,
     schedule_input,
 )
+from tests.test_market_graph import _base_features, _sample_row
+from tests.test_real_estate import FakeRepo
 
 PHOTO = "data:image/jpeg;base64,AAAA"
 BASE_INPUT = {"photos": [PHOTO], "address": "台北市文山區", "asking_rent_ntd": 19000}
@@ -175,6 +180,51 @@ def test_estimate_subgraph_receives_location_and_listing():
         {"photos": [PHOTO], "location": [24.987, 121.576], "listing": listing}, {}
     )
     assert seen == [([24.987, 121.576], listing)]
+
+
+def test_photo_entry_runs_real_estimate_graph(monkeypatch):
+    """T1：用真的估價小圖（只換掉 Gemini 與市場資料），確認座標一路傳到市場分析。
+
+    替身子圖測不到 F1（座標沒傳進估價小圖）這類轉接錯誤，所以這裡要跑真的圖。
+    """
+
+    class FakeLLM:  # 空間鑑識的 Gemini 替身
+        def with_structured_output(self, schema):
+            return self
+
+        def invoke(self, messages):
+            return _base_features()
+
+    class RecordingTools(LocalMarketTools):  # 市場分析的 MCP 替身，記下收到的座標
+        def __init__(self):
+            super().__init__(
+                FakeRepo(rows=[_sample_row(i, rent=15000 + i * 300) for i in range(5)])
+            )
+            self.locations = []
+
+        def query_comparables(self, lat, lng, **kwargs):
+            self.locations.append([lat, lng])
+            return super().query_comparables(lat, lng, **kwargs)
+
+    class FakeMaps:
+        def geocode(self, address):
+            return (24.987, 121.576)
+
+    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda *a, **k: FakeLLM())
+    tools = RecordingTools()
+    g = build_supervisor_graph(
+        checkpointer=InMemorySaver(),
+        estimate=build_graph(market=build_market_graph(tools=tools)),
+        finance=stub_finance([]),
+        scheduler=stub_scheduler([]),
+        maps=FakeMaps(),
+    )
+    result = g.invoke(BASE_INPUT, {"configurable": {"thread_id": "real-estimate"}})
+
+    assert tools.locations and tools.locations[0] == [24.987, 121.576]
+    assert len(result["comparables"]) > 0
+    assert result["estimate"] is not None
+    assert result["report"] is not None
 
 
 def test_unimplemented_finance_goes_to_pending():
