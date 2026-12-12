@@ -248,8 +248,8 @@ def test_approve_has_empty_feedback():
 # ---------- 離散度（#19 N6）----------
 
 
-def _comp(cid, rent, area):
-    return Comparable(id=cid, source="實價登錄", rent=rent, area_ping=area)
+def _comp(cid, rent, area, room_type=None):
+    return Comparable(id=cid, source="實價登錄", rent=rent, area_ping=area, room_type=room_type)
 
 
 def _n6_comparables():
@@ -299,3 +299,40 @@ def test_critic_redo_market_on_high_dispersion_even_with_low_confidence():
     result = critic_node(make_state(comparables=_n6_comparables(), estimate=est))
     assert result["critic_verdict"] == "redo_market"
     assert [i.code for i in result["critic_feedback"]] == ["high_dispersion"]
+
+
+def test_dispersion_flags_mixed_room_types_even_with_moderate_numbers():
+    """租金、坪數差距都沒到門檻，但套房裡混進整層住家 → 仍視為離散度過高。"""
+    comps = [
+        _comp("a", 12000, 8.0, "獨立套房"),
+        _comp("b", 12500, 8.5, "獨立套房"),
+        _comp("c", 13000, 9.0, "分租套房"),
+        _comp("d", 13500, 9.0, "獨立套房"),
+        _comp("e", 18000, 14.0, "整層住家"),
+    ]
+    issues = check_dispersion(comps)
+    assert issues[0].comparable_ids == ["e"]
+    assert "房型不同" in issues[0].message
+
+
+def test_dispersion_tolerates_normal_spread_within_same_room_type():
+    """依資料庫校正：同房型案例租金差到 2 倍屬於正常範圍，不應退回。"""
+    comps = [
+        _comp("a", 8000, 6.0, "獨立套房"),
+        _comp("b", 10000, 7.0, "獨立套房"),
+        _comp("c", 12000, 8.0, "獨立套房"),
+        _comp("d", 14000, 9.0, "獨立套房"),
+        _comp("e", 16000, 10.0, "獨立套房"),
+    ]
+    assert check_dispersion(comps) == []
+
+
+def test_dispersion_ignores_missing_room_types():
+    """房型沒填的案例不參與房型判斷，只看數字。"""
+    comps = [
+        _comp("a", 12000, 8.0, "獨立套房"),
+        _comp("b", 12500, 8.5),
+        _comp("c", 13000, 9.0),
+        _comp("d", 13500, 9.0, "獨立套房"),
+    ]
+    assert check_dispersion(comps) == []

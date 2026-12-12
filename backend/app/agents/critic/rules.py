@@ -22,8 +22,14 @@ MIN_FEATURE_CONFIDENCE = 0.5  # 被引用的特徵信心低於此值 → 退回�
 MIN_COMPARABLES = 5  # 比較案例少於此筆數 → 退回市場分析
 MAX_RELATIVE_WIDTH = 0.30  # 區間寬度 ÷ 點估計 超過此值視為「區間很寬」
 HIGH_CONFIDENCE = 0.70  # 區間很寬時，信心不應高於此值
-DISPERSION_RENT_RATIO = 1.5  # 案例租金高於中位數 ×1.5 或低於中位數 ÷1.5 → 視為離群
-DISPERSION_AREA_RATIO = 2.0  # 案例坪數高於中位數 ×2 或低於中位數 ÷2 → 視為離群（套房混入整層住家）
+# 離散度門檻依 stats.rent_comparables 校正（2026-12-12，12,657 筆）：
+#   同房型、約 500m 網格、近 24 個月的案例，
+# 正常案例偏離中位數的倍數 p90／p95／p99 為 租金 1.66／1.97／2.92、坪數 1.79／2.11／3.17。
+# Critic 只要任一筆超過就退回，故取接近 p99 的值，避免正常估價被誤退回。
+DISPERSION_RENT_RATIO = 3.0  # 案例租金高於中位數 ×3 或低於中位數 ÷3 → 視為離群
+DISPERSION_AREA_RATIO = 3.0  # 案例坪數高於中位數 ×3 或低於中位數 ÷3 → 視為離群
+# 房型分成兩類：整層住家 vs. 套房／雅房；兩類混在同一批比較案例裡就是離散度過高（#19 N6）
+WHOLE_FLOOR_ROOM_TYPES = frozenset({"整層住家"})
 MIN_COMPARABLES_FOR_DISPERSION = 3  # 少於此筆數無法判斷離散度（交給案例數量規則）
 
 
@@ -107,21 +113,33 @@ def _outside(value: float, center: float, ratio: float) -> bool:
     return value > center * ratio or value < center / ratio
 
 
-def check_dispersion(comparables: list[Comparable]) -> list[CriticIssue]:
-    """比較案例彼此差異過大（例如套房混入整層住家）→ 估價區間失真，退回市場分析收緊條件。
+def _room_type_outliers(comparables: list[Comparable]) -> list[str]:
+    """整層住家與套房／雅房混在一起時，回傳少數那一類的案例 ID（數量相同時視整層住家為離群）。"""
+    whole = [c.id for c in comparables if c.room_type in WHOLE_FLOOR_ROOM_TYPES]
+    small = [c.id for c in comparables if c.room_type and c.room_type not in WHOLE_FLOOR_ROOM_TYPES]
+    if not whole or not small:
+        return []
+    return small if len(small) < len(whole) else whole
 
-    以中位數為基準找離群案例：租金（優先用調整後租金）或坪數偏離中位數太多者。
+
+def check_dispersion(comparables: list[Comparable]) -> list[CriticIssue]:
+    """比較案例彼此差異過大 → 估價區間失真，退回市場分析收緊條件。
+
+    兩種情況（任一成立即算）：
+      1. 房型混雜：整層住家與套房／雅房混在一起（主要抓法，不靠門檻）
+      2. 數字極端：租金（優先用調整後租金）或坪數偏離中位數超過門檻（保底）
     用中位數而非平均，避免離群值本身把基準拉偏。
     """
     if len(comparables) < MIN_COMPARABLES_FOR_DISPERSION:
         return []
 
+    room_outliers = set(_room_type_outliers(comparables))
+
     rents = {c.id: float(c.adjusted_rent or c.rent) for c in comparables}
     areas = {c.id: c.area_ping for c in comparables if c.area_ping}
     rent_center = median(rents.values())
     area_center = median(areas.values()) if len(areas) >= MIN_COMPARABLES_FOR_DISPERSION else None
-
-    outliers = [
+    number_outliers = {
         c.id
         for c in comparables
         if _outside(rents[c.id], rent_center, DISPERSION_RENT_RATIO)
@@ -130,16 +148,23 @@ def check_dispersion(comparables: list[Comparable]) -> list[CriticIssue]:
             and c.id in areas
             and _outside(areas[c.id], area_center, DISPERSION_AREA_RATIO)
         )
-    ]
+    }
+
+    outliers = [c.id for c in comparables if c.id in room_outliers or c.id in number_outliers]
     if not outliers:
         return []
+    reason = (
+        "與其他案例房型不同（整層住家與套房／雅房混雜）"
+        if room_outliers
+        else f"租金或坪數與其他案例差距超過 {DISPERSION_RENT_RATIO:g} 倍"
+    )
     return [
         CriticIssue(
             target="market",
             code="high_dispersion",
             comparable_ids=outliers,
             message=(
-                f"比較案例差異過大：{', '.join(outliers)} 的租金或坪數與其他案例差距過大"
+                f"比較案例差異過大：{', '.join(outliers)} {reason}"
                 f"（租金中位數 {rent_center:,.0f} 元/月），請鎖定房型並排除離群案例後重新估價"
             ),
         )
