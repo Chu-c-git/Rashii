@@ -45,6 +45,12 @@ def test_optional_fees_default_to_zero() -> None:
     assert result_none.net_monthly_cost == 16750.7
 
 
+def test_commute_cost_is_not_included_in_monthly_cost() -> None:
+    result = _calc(commute_monthly_cost=300.0)
+    assert result.gross_monthly_cost == 16750.7
+    assert result.net_monthly_cost == 16750.7
+
+
 def test_included_utilities_as_zero() -> None:
     result = _calc(monthly_electricity_bill=0.0, monthly_water_bill=0.0, monthly_gas_bill=0.0)
     assert result.gross_monthly_cost == 15500.0
