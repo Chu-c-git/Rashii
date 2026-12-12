@@ -22,6 +22,7 @@ from app.agents.graph import graph as estimate_graph
 from app.agents.reporter.checks import field_of
 from app.agents.reporter.node import reporter_node
 from app.agents.scheduler.graph import scheduler_graph
+from app.agents.scheduler.request_check import check_schedule_request
 from app.agents.state import RentState, SupervisorState
 from app.tools.maps import GoogleMapsClient
 
@@ -37,8 +38,13 @@ def make_estimate_node(subgraph) -> Callable:
 
     def estimate(state: SupervisorState, config) -> dict:
         sub_input = {k: state[k] for k in RENT_KEYS if k in state}
-        # 補照後重估是新的一次審查，不能拿上次的問題數判斷「有沒有改善」
+        # 補照後重估是新的一次審查：清掉上一輪的退回次數、意見與判決，
+        # 否則 Critic 會沿用舊的 revision_count 直接 escalate，或拿上次的問題數判斷「有沒有改善」
         sub_input["critic_issue_count"] = None
+        sub_input["revision_count"] = 0
+        sub_input["critic_notes"] = []
+        sub_input["critic_feedback"] = []
+        sub_input["critic_verdict"] = None
         result = subgraph.invoke(sub_input, config)
         out = {k: result[k] for k in RENT_KEYS if k in result and k not in ACCUMULATED_KEYS}
         for key in ACCUMULATED_KEYS:
@@ -66,9 +72,13 @@ def listing_candidate(state: SupervisorState) -> dict:
     """把這次分析的物件轉成行程管家的 CandidateInput。"""
     listing = state.get("listing")
     estimate = state.get("estimate")
-    candidate = {"listing_id": field_of(listing, "source_id") or "this-listing"}
+    source_id = field_of(listing, "source_id")
+    address = field_of(listing, "address")
+    candidate = {"listing_id": source_id or "this-listing"}
     optional = {
-        "address": field_of(listing, "address"),
+        # 照片入口沒有 591 編號：名稱用地址，沒有地址就叫「本物件」，不顯示內部代號 this-listing
+        "title": address or (None if source_id else "本物件"),
+        "address": address,
         "location": state.get("location"),
         "asking_rent_ntd": field_of(listing, "rent_ntd"),
         "estimated_rent_ntd": field_of(estimate, "point"),
@@ -96,7 +106,10 @@ def make_scheduler_node(subgraph) -> Callable:
     """行程管家轉接節點。子圖的 interrupt 由總控圖的 checkpointer 處理。"""
 
     def scheduler(state: SupervisorState, config) -> dict:
-        result = subgraph.invoke(schedule_input(state), config)
+        request, errors = check_schedule_request(state.get("schedule_request"))
+        if errors:  # 格式錯：不執行行程管家，依 state.py 約定回報給報告彙整
+            return {"schedule_result": {"status": "invalid_request", "errors": errors}}
+        result = subgraph.invoke(schedule_input({**state, "schedule_request": request}), config)
         return {"schedule_result": {k: result[k] for k in SCHEDULE_KEYS if k in result}}
 
     return scheduler

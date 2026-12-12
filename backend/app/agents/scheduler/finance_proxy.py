@@ -16,6 +16,8 @@ from app.agents.scheduler.state import AgentMessage, CandidateInput
 def review_drop_proposal(proposal: AgentMessage, candidates: list[CandidateInput]) -> AgentMessage:
     """回覆行程管家「剔除物件」的提議。"""
     listing_id = proposal["content"]["drop"]
+    titles = {c["listing_id"]: c.get("title") for c in candidates}
+    name = titles.get(listing_id) or listing_id  # 理由是給使用者看的，有名稱就用名稱
     costs = {
         c["listing_id"]: c["monthly_cost_ntd"]
         for c in candidates
@@ -32,21 +34,21 @@ def review_drop_proposal(proposal: AgentMessage, candidates: list[CandidateInput
         }
 
     if listing_id not in costs:
-        return reply("accept", f"{listing_id} 沒有成本資料，無法從成本角度評估，不反對。")
+        return reply("accept", f"{name} 沒有成本資料，無法從成本角度評估，不反對。")
 
     ranked = sorted(costs, key=costs.get)
     if ranked[0] == listing_id and len(ranked) > 1:
         gap = costs[ranked[1]] - costs[listing_id]
         return reply(
             "reject",
-            f"{listing_id} 每月真實居住成本 {costs[listing_id]:,} 元，是所有候選中最低的，"
+            f"{name} 每月真實居住成本 {costs[listing_id]:,} 元，是所有候選中最低的，"
             f"比第二名少 {gap:,} 元，不建議剔除。",
             monthly_cost_ntd=costs[listing_id],
             gap_to_next_ntd=gap,
         )
     return reply(
         "accept",
-        f"{listing_id} 每月真實居住成本 {costs[listing_id]:,} 元，"
+        f"{name} 每月真實居住成本 {costs[listing_id]:,} 元，"
         f"在 {len(ranked)} 間中排第 {ranked.index(listing_id) + 1}，同意剔除。",
         monthly_cost_ntd=costs[listing_id],
     )

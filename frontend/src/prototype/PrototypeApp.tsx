@@ -1,5 +1,5 @@
 import { Bell, ChevronDown, Compass, Menu } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import type { View } from "./data";
 import AboutView from "./views/AboutView";
 import CompareView from "./views/CompareView";
@@ -7,6 +7,9 @@ import EstimateView from "./views/EstimateView";
 import LandingView from "./views/LandingView";
 import RouteView from "./views/RouteView";
 import "./prototype.css";
+
+// CopilotKit 體積大，只在進入聊天頁時才下載
+const ChatView = lazy(() => import("../chat/ChatView"));
 
 /**
  * 前端 prototype（複製自 https://rashii-rental-platfo-i9l7.bolt.host/）
@@ -52,6 +55,7 @@ export default function PrototypeApp() {
             </span>
           </button>
           <nav className={menuOpen ? "main-nav open" : "main-nav"}>
+            {navButton("chat", "Agent 聊天室")}
             {navButton("landing", "功能介紹")}
             {navButton("home", "找房估價")}
             {navButton("compare", "我的比較")}
@@ -79,6 +83,11 @@ export default function PrototypeApp() {
         </div>
       </header>
 
+      {view === "chat" && (
+        <Suspense fallback={<div className="chat-loading">載入聊天室…</div>}>
+          <ChatView />
+        </Suspense>
+      )}
       {view === "landing" && (
         <LandingView onStart={() => navigate("home")} onAbout={() => navigate("about")} />
       )}
@@ -104,16 +113,18 @@ export default function PrototypeApp() {
       {view === "route" && <RouteView onBack={() => navigate("home")} />}
       {view === "about" && <AboutView onBack={() => navigate("home")} />}
 
-      <footer className="site-footer">
-        <div className="footer-brand">
-          <span className="brand-mark">
-            <Compass size={18} />
-          </span>
-          <b>rashii.</b>
-          <span>讓租屋決定，更有依據。</span>
-        </div>
-        <div>© 2024 Rashii Project ｜ 資料僅供參考</div>
-      </footer>
+      {view !== "chat" && (
+        <footer className="site-footer">
+          <div className="footer-brand">
+            <span className="brand-mark">
+              <Compass size={18} />
+            </span>
+            <b>rashii.</b>
+            <span>讓租屋決定，更有依據。</span>
+          </div>
+          <div>© 2024 Rashii Project ｜ 資料僅供參考</div>
+        </footer>
+      )}
     </div>
   );
 }

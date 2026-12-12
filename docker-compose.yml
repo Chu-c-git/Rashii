@@ -5,6 +5,9 @@ services:
     container_name: rashii-backend
     build: ./backend
     env_file: .env
+    environment:
+      # 容器內的 localhost 是 backend 自己，要用服務名稱 mcp 才連得到 MCP server；覆寫 .env 的值
+      MCP_URL: http://mcp:8100/mcp
     volumes:
       # 掛載原始碼以支援熱重載；venv 放在映像內的 /opt/venv，不會被覆蓋
       - ./backend:/app
@@ -12,9 +15,10 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 6001 --reload
     ports:
       - "6001:6001"
+    depends_on:
+      - mcp
 
-  # 全組共用的 MCP server（rashii-tools）。目前各 Agent 先直接呼叫工具（.env 的 MCP_URL 留空）；
-  # 要改走 MCP 時，在 .env 設 MCP_URL=http://mcp:8100/mcp
+  # 全組共用的 MCP server（rashii-tools）。compose 內的 backend 一律經由它呼叫工具
   mcp:
     container_name: rashii-mcp
     build: ./backend
