@@ -38,6 +38,7 @@ def calculate_total_monthly_cost(
     actual_monthly_subsidy: float | None = 0.0,
     deposit_amount: float | None = None,
     lease_months: int | None = None,
+    commute_monthly_cost: float | None = None,
 ) -> TotalCostResult:
     """彙整單月真實居住成本。
 
@@ -46,7 +47,9 @@ def calculate_total_monthly_cost(
     net = round(max(0.0, gross − 單月補貼), 1)
     必要項目（租金、管理費、電、水、瓦斯）為 None → 回傳 None 並列出 missing_info；
     其他雜費與補貼為選填，None 視為 0.0。
+    commute_monthly_cost 僅保留在通勤指標中，本函數刻意不納入居住成本。
     """
+    del commute_monthly_cost
     deposit_monthly = amortized_monthly_deposit(deposit_amount, lease_months)
 
     required: list[tuple[str, float | None]] = [

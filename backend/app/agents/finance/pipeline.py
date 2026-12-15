@@ -17,7 +17,6 @@ from app.tools.commute import (
     LatLng,
     TravelMode,
     get_commute_time,
-    monthly_commute_cost,
     monthly_commute_minutes,
 )
 from app.tools.electricity import compare_electricity
@@ -201,9 +200,8 @@ def _resolve_commute(
     api_key: str | None = None,
     fetcher: CommuteFetcher | None = None,
 ) -> tuple[int | None, int | None, float, str]:
-    """回傳 (one_way_minutes, monthly_minutes, monthly_cost, source)。"""
+    """回傳 (單程分鐘, 月通勤分鐘, 通勤花費佔位 0.0, 資料來源)。通勤花費不納入成本。"""
     days = assumptions.commute_days_per_month
-    cost_per_min = assumptions.commute_cost_per_minute
     round_trip = assumptions.commute_round_trip
 
     if days == 0:
@@ -213,8 +211,7 @@ def _resolve_commute(
         return 0, 0, 0.0, "zero_days"
 
     if listing.commute_monthly_cost is not None:
-        cost = round(float(listing.commute_monthly_cost), 2)
-        return None, None, cost, "provided"
+        return None, None, 0.0, "provided"
 
     origin = _normalize_latlng(listing.commute_origin)
     if origin is None and listing.lat is not None and listing.lng is not None:
@@ -231,15 +228,7 @@ def _resolve_commute(
         if destination is None:
             result.missing_info.append("commute.destination")
             _ask(result, "commute_destination")
-        fallback_cost = assumptions.placeholder_commute_monthly_cost
-        _note(
-            result,
-            "commute_monthly_cost",
-            fallback_cost,
-            "placeholder",
-            "缺少通勤起點或終點座標，暫以佔位值計算",
-        )
-        return None, None, fallback_cost, "placeholder"
+        return None, None, 0.0, "placeholder"
 
     mode: TravelMode = (
         listing.commute_mode or tenant.commute_mode or assumptions.default_commute_mode
@@ -278,27 +267,12 @@ def _resolve_commute(
         "assumed",
         f"每月通勤天數採假設值 {days} 天",
     )
-    if cost_per_min == 0.0:
-        _note(
-            result,
-            "commute_cost_per_minute",
-            cost_per_min,
-            "placeholder",
-            "每分鐘通勤成本單價目前為 0.0（佔位），可於假設設定覆寫",
-        )
-
     m_minutes = monthly_commute_minutes(
         one_way_minutes=one_way,
         days_per_month=days,
         round_trip=round_trip,
     )
-    m_cost = monthly_commute_cost(
-        one_way_minutes=one_way,
-        cost_per_minute=cost_per_min,
-        days_per_month=days,
-        round_trip=round_trip,
-    )
-    return one_way, m_minutes, m_cost, commute_res.source
+    return one_way, m_minutes, 0.0, commute_res.source
 
 
 # ---------------------------------------------------------------- 單一物件
@@ -460,6 +434,7 @@ def _evaluate_into(
         actual_monthly_subsidy=subsidy_amount,
         deposit_amount=listing.deposit_amount,
         lease_months=listing.lease_months,
+        commute_monthly_cost=listing.commute_monthly_cost,
     )
     result.missing_info += [f"cost.{m}" for m in total.missing_info]
     result.gross_monthly_cost = total.gross_monthly_cost
@@ -479,7 +454,7 @@ def _evaluate_into(
     )
     result.commute_one_way_minutes = one_way
     result.commute_monthly_minutes = m_minutes
-    result.commute_monthly_cost = m_cost
+    result.commute_monthly_cost = None
     result.commute_source = c_source
     result.ranking_cost = ranking_cost(total.net_monthly_cost, m_cost)
 
@@ -637,10 +612,11 @@ def run_finance(
             "listing_id": listing_id,
             "name": by_id[listing_id].name,
             "ranking_cost": by_id[listing_id].ranking_cost,
+            "total_ntd": by_id[listing_id].ranking_cost,
+            "net_total_ntd": by_id[listing_id].net_monthly_cost,
             "net_monthly_cost": by_id[listing_id].net_monthly_cost,
             "commute_one_way_minutes": by_id[listing_id].commute_one_way_minutes,
             "commute_monthly_minutes": by_id[listing_id].commute_monthly_minutes,
-            "commute_monthly_cost": by_id[listing_id].commute_monthly_cost,
             "data_quality": by_id[listing_id].data_quality,
         }
         for position, listing_id in enumerate(ranking_ids, start=1)
@@ -677,8 +653,24 @@ def run_finance(
     if estimated_count:
         notes.append(f"{estimated_count} 筆物件含推估或假設值，補齊問題清單後排名可能改變。")
 
-    return {
+    target = results[0] if results else None
+    target_input = items[0] if items else None
+    monthly_cost = None
+    if target is not None and target_input is not None:
+        monthly_cost = {
+            "rent_ntd": target_input.rent_monthly,
+            "electricity_ntd": target.electricity_monthly,
+            "water_ntd": target.water_monthly,
+            "gas_ntd": target.gas_monthly,
+            "subsidy_ntd": target.subsidy_monthly,
+            "commute_ntd": None,
+            "net_total_ntd": target.net_monthly_cost,
+            "data_quality": target.data_quality,
+        }
+
+    output = {
         "finance_results": [asdict(r) for r in results],
+        "monthly_cost": monthly_cost,
         "finance_ranking": ranking,
         "finance_unranked": unranked,
         "finance_questions_for_landlord": landlord_questions,
@@ -694,3 +686,4 @@ def run_finance(
         ),
         "finance_notes": notes,
     }
+    return output

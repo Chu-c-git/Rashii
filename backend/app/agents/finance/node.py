@@ -25,10 +25,90 @@ TODO(練習 6 之後)：
 from app.agents.finance.pipeline import run_finance
 
 
+def _value(data: object, *names: str, default=None):
+    """從 dict 或 Pydantic 物件讀取欄位，供單筆 listing 轉接使用。"""
+    for name in names:
+        if isinstance(data, dict) and name in data:
+            return data[name]
+        if not isinstance(data, dict) and hasattr(data, name):
+            value = getattr(data, name)
+            if value is not None:
+                return value
+    return default
+
+
+def _normalize_single_listing(state: dict) -> dict:
+    """將總控 State 的單筆 Listing／地點欄位轉成 ListingInput 欄位。"""
+    listing = state.get("listing")
+    if listing is None:
+        return {}
+
+    normalized = dict(listing) if isinstance(listing, dict) else {}
+    if not normalized:
+        normalized = {
+            name: _value(listing, name)
+            for name in (
+                "listing_id",
+                "source",
+                "source_id",
+                "rent_ntd",
+                "address",
+                "area_ping",
+                "floor",
+                "age_years",
+                "room_type",
+                "included_fees",
+                "service_fee",
+            )
+            if _value(listing, name) is not None
+        }
+
+    listing_id = normalized.get("listing_id") or normalized.get("source_id")
+    rent = normalized.get("rent_monthly")
+    if rent is None:
+        rent = normalized.get("rent_ntd")
+    if rent is None:
+        rent = state.get("asking_rent_ntd")
+
+    result = dict(normalized)
+    if listing_id is not None:
+        result["listing_id"] = listing_id
+    if rent is not None:
+        result["rent_monthly"] = rent
+
+    location = state.get("location")
+    if isinstance(location, (list, tuple)) and len(location) >= 2:
+        result.setdefault("lat", location[0])
+        result.setdefault("lng", location[1])
+
+    included = set(normalized.get("included_fees") or [])
+    included_aliases = {
+        "electricity": ("fee_electricity", {"電", "電費"}),
+        "water": ("fee_water", {"水", "水費"}),
+        "gas": ("fee_gas", {"瓦斯", "瓦斯費"}),
+    }
+    for _, (field_name, names) in included_aliases.items():
+        if any(name in included for name in names) and field_name not in result:
+            result[field_name] = False
+
+    return result
+
+
 def finance_node(state: dict) -> dict:
-    """對 state["listings"] 做單月成本試算、排序、缺漏問題清單與敏感度分析。"""
+    """相容多筆 listings 與總控 State 的單筆 listing。"""
+    listings = state.get("listings")
+    if listings is None and state.get("listing") is not None:
+        listings = [_normalize_single_listing(state)]
+    if listings is None:
+        listings = []
+
+    tenant = state.get("tenant")
+    if tenant is None:
+        tenant = state.get("user_profile") or {}
+
+    assumptions = state.get("assumptions") or {}
     return run_finance(
-        listings=state.get("listings") or [],
-        tenant=state.get("tenant") or {},
-        assumptions=state.get("assumptions") or {},
+        listings=listings or [],
+        tenant=tenant,
+        assumptions=assumptions,
     )

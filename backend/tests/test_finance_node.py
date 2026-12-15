@@ -62,7 +62,8 @@ def test_fully_specified_listing_is_computed_by_tools() -> None:
     assert result["gross_monthly_cost"] == 16750.7
     assert result["included_deposits_monthly_cost"] == 19250.7
     assert result["net_monthly_cost"] == 12150.7
-    assert result["ranking_cost"] == 12450.7  # net + 通勤 300
+    assert result["ranking_cost"] == 12150.7
+    assert result["commute_monthly_cost"] is None
     assert result["rankable"] is True
     assert result["assumptions"] == []
     assert result["data_quality"] == "complete"
@@ -81,9 +82,8 @@ def test_missing_fields_are_estimated_and_flagged() -> None:
     assert result["data_quality"] == "estimated"
     flagged = _fields(result["assumptions"])
     assert {"monthly_kwh", "gas_mode", "gas_monthly_cost", "water_monthly_cost"} <= flagged
-    assert "commute_monthly_cost" in flagged
+    assert "commute_monthly_cost" not in flagged
     statuses = {e["field"]: e["status"] for e in result["assumptions"]}
-    assert statuses["commute_monthly_cost"] == "placeholder"
     assert statuses["monthly_kwh"] == "assumed"
     assert any(m.startswith("subsidy.") for m in result["missing_info"])
 
@@ -119,7 +119,7 @@ def test_ranking_sorted_by_ranking_cost_ascending() -> None:
     ranking = output["finance_ranking"]
     assert [r["listing_id"] for r in ranking] == ["A", "B"]
     assert [r["rank"] for r in ranking] == [1, 2]
-    assert ranking[0]["ranking_cost"] == 12450.7
+    assert ranking[0]["ranking_cost"] == 12150.7
     assert ranking[1]["data_quality"] == "estimated"
 
 
@@ -264,12 +264,37 @@ def test_empty_listings() -> None:
     output = finance_node({})
     assert output["finance_results"] == []
     assert output["finance_ranking"] == []
+    assert output["monthly_cost"] is None
     assert output["finance_sensitivity"]["stable"] is True
 
 
+def test_single_listing_input_uses_normalized_and_aligned_output() -> None:
+    output = finance_node(
+        {
+            "listing": {
+                "listing_id": "single",
+                "rent_monthly": 10000.0,
+                "mgmt_fee_monthly": 0.0,
+                "fee_electricity": False,
+                "fee_water": False,
+                "fee_gas": False,
+                "is_self_reported_rooftop": False,
+            },
+            "tenant": {},
+            "assumptions": {},
+        }
+    )
+    assert len(output["finance_results"]) == 1
+    assert output["finance_results"][0]["listing_id"] == "single"
+    assert output["monthly_cost"]["rent_ntd"] == 10000.0
+    assert output["monthly_cost"]["net_total_ntd"] == 10000.0
+    assert output["monthly_cost"]["commute_ntd"] is None
+
+
 def test_placeholder_note_is_present() -> None:
-    notes = _run([LISTING_B])["finance_notes"]
-    assert any("佔位" in n or "待串接" in n for n in notes)
+    output = _run([LISTING_B])
+    assert not any("通勤成本" in n for n in output["finance_notes"])
+    assert output["finance_results"][0]["commute_monthly_cost"] is None
 
 
 # ---- 敏感度分析 ----
