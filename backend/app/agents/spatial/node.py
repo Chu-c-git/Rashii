@@ -1,50 +1,16 @@
 """1. 空間鑑識 Agent：照片 → 結構化物件特徵（報告表 4）。"""
 
-import base64
-import binascii
 import json
 import logging
-import re
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.llm import get_llm
 from app.agents.spatial.prompts import SYSTEM_PROMPT
 from app.agents.state import PropertyFeatures, RentState
+from app.tools.photo import PhotoError, prepare_photo
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_IMAGE_PREFIX = "data:image/jpeg;base64,"
-DATA_URL_PATTERN = re.compile(r"data:(image/[\w.+-]+);base64,(.*)", re.DOTALL)
-
-
-def to_data_url(photo: str) -> str:
-    """把照片字串轉成 data URL；已經有 data: 前綴就沿用，沒有就補上 JPEG 前綴。
-
-    base64 無效時直接丟 ValueError，避免亂碼送進 Gemini 只得到模糊的 400 錯誤。
-    """
-    photo = photo.strip()
-    if photo.startswith("data:"):
-        match = DATA_URL_PATTERN.fullmatch(photo)
-        if match is None:
-            raise ValueError(
-                "照片 data URL 格式錯誤，應為 data:image/<格式>;base64,<資料>，"
-                f"收到：{photo[:40]}..."
-            )
-        payload = match.group(2)
-        data_url = photo
-    else:
-        payload = photo
-        data_url = DEFAULT_IMAGE_PREFIX + photo
-
-    try:
-        base64.b64decode(payload, validate=True)
-    except binascii.Error as e:
-        raise ValueError(
-            f"照片不是有效的 base64（{e}）。若在 Studio 表單貼上，"
-            f'每個 photos 項目只放字串本身，不要包 ["..."]。收到：{photo[:40]}...'
-        ) from e
-    return data_url
 
 
 def normalize_photos(photos: list[str]) -> list[str]:
@@ -64,13 +30,32 @@ def normalize_photos(photos: list[str]) -> list[str]:
     return result
 
 
-def build_photo_content(photos: list[str]) -> list[dict]:
-    """組出 HumanMessage 的多模態內容：每張照片前標註「照片 N：」，讓 LLM 能填 source_photos。"""
+def build_photo_content(photos: list[str]) -> tuple[list[dict], list[int]]:
+    """組出 HumanMessage 的多模態內容，回傳 (內容, 無法使用的照片索引)。
+
+    每張照片前標註「照片 N：」，讓 LLM 能填 source_photos；
+    略過壞照片時 N 仍沿用原本的索引，才對得回 State 的 photos。
+    """
     content: list[dict] = []
+    rejected: list[int] = []
     for i, photo in enumerate(photos):
+        try:
+            data_url = prepare_photo(photo)
+        except PhotoError as e:
+            logger.warning("略過照片 %d：%s", i, e)
+            rejected.append(i)
+            continue
         content.append({"type": "text", "text": f"照片 {i}："})
-        content.append({"type": "image_url", "image_url": to_data_url(photo)})
-    return content
+        content.append({"type": "image_url", "image_url": data_url})
+    return content, rejected
+
+
+def rejected_photo_warnings(rejected: list[int]) -> list[str]:
+    """告訴使用者哪幾張照片沒有用到（從第 1 張起算）；「請補」的用途見 failed_features。"""
+    if not rejected:
+        return []
+    numbers = "、".join(str(i + 1) for i in rejected)
+    return [f"第 {numbers} 張照片無法讀取，已略過；請補傳 JPG、PNG 或 WebP 照片，或略過"]
 
 
 def failed_features(reason: str) -> PropertyFeatures:
@@ -97,19 +82,29 @@ def spatial_node(state: RentState) -> dict:
     if not photos:
         return {"features": PropertyFeatures(warnings=["未提供照片，無法進行空間鑑識"])}
 
-    messages = [
-        SystemMessage(content=SYSTEM_PROMPT),
-        HumanMessage(content=build_photo_content(photos)),
-    ]
+    content, rejected = build_photo_content(photos)
+    photo_warnings = rejected_photo_warnings(rejected)
+    if not content:  # 沒有任何一張能用，不必呼叫 Gemini
+        return {"features": PropertyFeatures(warnings=photo_warnings)}
+
+    features = analyze_photos(content)
+    if photo_warnings:
+        features = features.model_copy(update={"warnings": photo_warnings + features.warnings})
+    return {"features": features}
+
+
+def analyze_photos(content: list[dict]) -> PropertyFeatures:
+    """呼叫 Gemini；失敗時回傳降級結果，不丟例外。"""
+    messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=content)]
     llm = get_llm().with_structured_output(PropertyFeatures)
     try:
         features = llm.invoke(messages)
     except Exception as e:  # 逾時、429、結構化輸出解析失敗的例外型別各不相同，一律降級
         logger.warning("空間鑑識呼叫 Gemini 失敗", exc_info=True)
-        return {"features": failed_features(_failure_reason(e))}
+        return failed_features(_failure_reason(e))
     if features is None:  # 模型沒有照結構化格式回答
-        return {"features": failed_features("Gemini 沒有回傳可用的結果")}
-    return {"features": features}
+        return failed_features("Gemini 沒有回傳可用的結果")
+    return features
 
 
 def _failure_reason(error: Exception) -> str:

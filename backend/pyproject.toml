@@ -17,6 +17,7 @@ dependencies = [
     "mcp>=2",
     "h3>=4.5.1",
     "ag-ui-langgraph[fastapi]>=0.1.0",
+    "pillow>=13.0.0",
 ]
 
 [dependency-groups]

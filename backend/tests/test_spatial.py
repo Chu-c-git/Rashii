@@ -3,12 +3,13 @@ from langchain_core.messages import SystemMessage
 
 from app.agents.llm import get_llm
 from app.agents.reporter.checks import check_photo_requests
-from app.agents.spatial.node import normalize_photos, spatial_node, to_data_url
+from app.agents.spatial.node import normalize_photos, spatial_node
 from app.agents.spatial.prompts import SYSTEM_PROMPT
 from app.agents.state import PropertyFeatures
 from app.config import Settings
+from tests.conftest import make_photo
 
-PHOTOS = ["AAAA", "data:image/png;base64,BBBB"]  # 假的 base64，FakeLLM 不會解碼
+PHOTOS = [make_photo(), make_photo("PNG")]
 
 
 class FakeLLM:
@@ -24,33 +25,6 @@ class FakeLLM:
         return self.result
 
 
-def test_to_data_url_adds_prefix():
-    assert to_data_url("AAAA") == "data:image/jpeg;base64,AAAA"
-
-
-def test_to_data_url_keeps_existing_prefix():
-    assert to_data_url("data:image/png;base64,BBBB") == "data:image/png;base64,BBBB"
-
-
-@pytest.mark.parametrize(
-    "photo",
-    [
-        '["data:image/webp;base64,UklG"]',  # Studio 表單誤貼整個 JSON 陣列
-        "not base64!",
-        "AAA",  # 長度不是 4 的倍數
-        "data:image/webp;base64,@@@@",
-        "data:image/webp,AAAA",  # 缺 ;base64
-    ],
-)
-def test_to_data_url_rejects_invalid(photo):
-    with pytest.raises(ValueError):
-        to_data_url(photo)
-
-
-def test_to_data_url_strips_whitespace():
-    assert to_data_url("  AAAA\n") == "data:image/jpeg;base64,AAAA"
-
-
 def test_normalize_photos_unwraps_json_array_string():
     wrapped = ['["data:image/webp;base64,AAAA", "BBBB"]', "CCCC"]
     assert normalize_photos(wrapped) == ["data:image/webp;base64,AAAA", "BBBB", "CCCC"]
@@ -61,9 +35,9 @@ def test_normalize_photos_keeps_broken_json():
 
 
 def test_wrapped_photo_reaches_llm(monkeypatch):
-    _, fake = run_node(monkeypatch, ['["data:image/webp;base64,AAAA"]'])
+    _, fake = run_node(monkeypatch, [f'["{make_photo("WEBP")}"]'])
     urls = [p["image_url"] for p in fake.messages[1].content if p["type"] == "image_url"]
-    assert urls == ["data:image/webp;base64,AAAA"]
+    assert len(urls) == 1 and urls[0].startswith("data:image/jpeg;base64,")
 
 
 def run_node(monkeypatch, photos):
@@ -88,7 +62,24 @@ def test_photos_labeled_and_prefixed(monkeypatch):
     assert any("照片 1" in t for t in texts)
 
     urls = [p["image_url"] for p in parts if p["type"] == "image_url"]
-    assert urls == ["data:image/jpeg;base64,AAAA", "data:image/png;base64,BBBB"]
+    assert len(urls) == 2
+    assert all(u.startswith("data:image/jpeg;base64,") for u in urls)
+
+
+def test_bad_photo_is_skipped_and_reported(monkeypatch):
+    out, fake = run_node(monkeypatch, [PHOTOS[0], "not_base64!!", PHOTOS[1]])
+    parts = fake.messages[1].content
+    # 索引沿用原本的位置，source_photos 才對得回 State 的 photos
+    assert [p["text"] for p in parts if p["type"] == "text"] == ["照片 0：", "照片 2："]
+    warnings = out["features"].warnings
+    assert len(warnings) == 1 and "第 2 張" in warnings[0]
+    assert check_photo_requests(out["features"])  # 使用者看得到，也可以補傳
+
+
+def test_all_bad_photos_skip_llm(monkeypatch):
+    out, fake = run_node(monkeypatch, ["not_base64!!", "https://example.com/a.jpg"])
+    assert fake.messages is None
+    assert "第 1、2 張" in out["features"].warnings[0]
 
 
 def test_returns_features(monkeypatch):
