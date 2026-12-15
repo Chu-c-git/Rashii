@@ -128,7 +128,7 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 |---|---|---|---|---|
 | `approve_normal` | 6 筆案例、信心 0.62、特徵信心足夠 | `approve`，`critic_issue_count=0` | — | ✅ |
 | `low_feature_confidence_redo_features` | `building_type` 信心 0.40 | `redo_features`，`revision_count=1`，feedback `low_feature_confidence` | #17 N1 | ✅ |
-| `repeat_low_confidence_c2` | 第 2 輪，`housing_floor` 仍 0.30 | `escalate`（問題沒有減少）；修正後應更早停止並請使用者補照 | #19 C2 | ✅ |
+| `repeat_low_confidence_c2` | 第 2 輪，`housing_floor` 仍 0.30 | `escalate`，`critic_notes` 註明 `housing_floor` 需使用者確認或補照（C2 已修正） | #19 C2 | ✅ |
 | `high_dispersion_n6` | 11,000～35,000、信心 0.2、混入整層住家 | `redo_market`，房型混雜 → feedback `high_dispersion` 點名 2 筆整層住家（N6 已修正） | #19 N6、#18 M3 | ✅ |
 | `market_errors_redo_market` | 價格順序錯、引用不存在的案例與特徵、只有 4 筆 | `redo_market`，4 個問題 | — | ✅ |
 

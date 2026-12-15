@@ -1,5 +1,5 @@
 {
-  "description": "邊界：第 2 輪審查，同一個照片看不出來的欄位（housing_floor 信心 0.30）仍然低信心（#19 C2）。輸入帶上一輪的 revision_count = 1、critic_issue_count = 1。目前行為：critic_verdict = \"escalate\"，理由是「重估後問題沒有減少（上一輪 1 個，本輪 1 個）」，第 1 輪已白白退回一次空間鑑識。修正後預期：同欄位連續兩輪低信心時第 1 輪就不再退回（或第 2 輪 escalate 時 critic_notes 註明「此欄位需使用者確認或補照」）。比較案例為手寫假資料。",
+  "description": "邊界：第 2 輪審查，同一個照片看不出來的欄位（housing_floor 信心 0.30）仍然低信心（#19 C2）。輸入帶上一輪的 revision_count = 1、critic_issue_count = 1 與上一輪的 critic_feedback。修正前：escalate 的理由只寫「重估後問題沒有減少」。目前行為：辨識出 housing_floor 連續兩輪低信心，不再退回空間鑑識，critic_verdict 為 escalate，critic_notes 第一句註明此欄位需使用者確認或補照。比較案例為手寫假資料。",
   "graph": "3_critic",
   "issues": [
     "#19 C2"
@@ -7,7 +7,8 @@
   "offline_invoke": true,
   "offline_expect": {
     "critic_verdict": "escalate",
-    "critic_issue_count": 1
+    "critic_issue_count": 1,
+    "critic_notes.0": "特徵「housing_floor」連續兩輪信心不足，照片無法判斷，需使用者確認或補照"
   },
   "input": {
     "features": {
