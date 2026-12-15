@@ -1,5 +1,6 @@
 import json
 
+import pytest
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
@@ -85,3 +86,55 @@ def test_591_injected_client_downloads_photos_and_skips_failures(monkeypatch):
     assert result["listing"].rent_ntd == 20000
     assert result["data_conflicts"] == ["租金不一致"]
     assert "estimate" in result["task_plan"]
+
+
+def dispatcher_graph():
+    return single_node_graph("dispatcher", dispatcher_node, SupervisorState).builder.compile(
+        checkpointer=InMemorySaver()
+    )
+
+
+def test_rent_string_is_parsed():
+    result = dispatcher_node({"photos": [PHOTO], "asking_rent_ntd": "1.8萬"})
+    assert result["listing"].rent_ntd == 18000
+    assert result["asking_rent_ntd"] == 18000
+
+
+@pytest.mark.parametrize("bad", ["一萬八", -5, 0])
+def test_invalid_rent_interrupts_until_valid(bad):
+    g = dispatcher_graph()
+    config = {"configurable": {"thread_id": "t1"}}
+    first = g.invoke({"photos": [PHOTO], "asking_rent_ntd": bad}, config)
+    payload = first["__interrupt__"][0].value
+    assert payload["fields"] == ["asking_rent_ntd"]
+    assert "格式" in payload["reason"]
+
+    again = g.invoke(Command(resume={"asking_rent_ntd": "還是不對"}), config)
+    assert "還是不對" in again["__interrupt__"][0].value["reason"]
+
+    result = g.invoke(Command(resume={"asking_rent_ntd": "18,000"}), config)
+    assert "__interrupt__" not in result
+    assert result["listing"].rent_ntd == 18000
+    assert result["asking_rent_ntd"] == 18000
+
+
+@pytest.mark.parametrize("answer", [{"skip": True}, {"asking_rent_ntd": ""}])
+def test_invalid_rent_can_be_skipped(answer):
+    g = dispatcher_graph()
+    config = {"configurable": {"thread_id": "t1"}}
+    g.invoke({"photos": [PHOTO], "asking_rent_ntd": "一萬八"}, config)
+    result = g.invoke(Command(resume=answer), config)
+    assert "__interrupt__" not in result
+    assert result["listing"].rent_ntd is None
+    assert result["asking_rent_ntd"] is None
+
+
+def test_invalid_rent_in_photo_answer_is_asked_again():
+    g = dispatcher_graph()
+    config = {"configurable": {"thread_id": "t1"}}
+    g.invoke({"address": "台北市文山區"}, config)
+    second = g.invoke(Command(resume={"photos": [PHOTO], "asking_rent_ntd": "面議"}), config)
+    assert second["__interrupt__"][0].value["fields"] == ["asking_rent_ntd"]
+    result = g.invoke(Command(resume={"asking_rent_ntd": 18000}), config)
+    assert result["photos"] == [PHOTO]
+    assert result["listing"].rent_ntd == 18000

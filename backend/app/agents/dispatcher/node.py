@@ -16,6 +16,7 @@ from langgraph.types import interrupt
 
 from app.agents.dispatcher.tool_client import ListingTools, get_listing_tools
 from app.agents.state import Listing, SupervisorState, TaskName
+from app.tools.input_parsing import parse_rent_ntd
 from app.tools.listing_extractor import ListingFetchError, download_photos, parse_591_id
 from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
 
@@ -28,6 +29,10 @@ INPUT_KEYS = (
     "user_text",
     "schedule_request",
     "user_profile",
+)
+ANSWER_KEYS = ("photos", "address", "asking_rent_ntd")  # need_input 表單可回填的欄位
+RENT_FORMAT_HINT = (
+    "開價格式無法辨識，請輸入大於 0 的每月租金，例如 18000、18,000 或 1.8萬（元/月）。"
 )
 
 
@@ -46,6 +51,21 @@ def read_a2a_input(state: SupervisorState) -> dict:
     if not isinstance(data, dict):
         return {"user_text": content}
     return {k: data[k] for k in INPUT_KEYS if k in data}
+
+
+def ask_user(inputs: dict, reason: str, fields: list[str]) -> None:
+    """暫停流程請使用者補資料，恢復後把回答寫回 inputs。"""
+    answer = interrupt({"type": "need_input", "reason": reason, "fields": fields})
+    if isinstance(answer, dict):
+        inputs.update({k: answer[k] for k in ANSWER_KEYS if k in answer})
+
+
+def has_invalid_rent(inputs: dict) -> bool:
+    """有填開價但看不懂；沒填（None 或空字串）不算錯。"""
+    value = inputs.get("asking_rent_ntd")
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return False
+    return parse_rent_ntd(value) is None
 
 
 def plan_tasks(has_photos: bool, wants_schedule: bool) -> list[TaskName]:
@@ -105,21 +125,19 @@ def dispatcher_node(
 
     if not inputs.get("photos"):
         ask_reason = ask_reason or "需要物件照片才能估價，請上傳照片。"
-        answer = interrupt(
-            {
-                "type": "need_input",
-                "reason": ask_reason,
-                "fields": ["photos", "address", "asking_rent_ntd"],
-            }
-        )
-        if isinstance(answer, dict):
-            inputs.update(
-                {k: answer[k] for k in ("photos", "address", "asking_rent_ntd") if k in answer}
-            )
+        if has_invalid_rent(inputs):
+            ask_reason += RENT_FORMAT_HINT
+        ask_user(inputs, ask_reason, list(ANSWER_KEYS))
+
+    while has_invalid_rent(inputs):
+        rejected = inputs.pop("asking_rent_ntd")  # 使用者不重填就當作沒提供開價
+        ask_user(inputs, f"{RENT_FORMAT_HINT}（收到：{rejected}）", ["asking_rent_ntd"])
+    # 一律寫回（含 None），蓋掉 State 裡原本的字串
+    inputs["asking_rent_ntd"] = parse_rent_ntd(inputs.get("asking_rent_ntd"))
 
     if listing is None:
         listing = Listing(
-            source="user", rent_ntd=inputs.get("asking_rent_ntd"), address=inputs.get("address")
+            source="user", rent_ntd=inputs["asking_rent_ntd"], address=inputs.get("address")
         )
 
     location = geocode_address(maps if maps is not None else get_maps_client(), listing.address)
