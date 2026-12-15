@@ -14,7 +14,7 @@ services:
       - ./data:/data
     command: uvicorn app.main:app --host 0.0.0.0 --port 6001 --reload
     ports:
-      - "6001:6001"
+      - "127.0.0.1:6001:6001"
     depends_on:
       - mcp
 
@@ -27,7 +27,7 @@ services:
       - ./backend:/app
     command: python -m app.mcp_servers.server
     ports:
-      - "8100:8100"
+      - "127.0.0.1:8100:8100"
 
   frontend:
     container_name: rashii-frontend
@@ -40,6 +40,6 @@ services:
       # 匿名 volume：保留映像內安裝好的 node_modules，不被本機（可能是 Windows/Mac 版）覆蓋
       - /app/node_modules
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     depends_on:
       - backend
