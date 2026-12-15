@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     google_api_key: str = ""
     gemini_model: str = ""
+    gemini_timeout_sec: float = 60  # 單次請求逾時（秒）
+    gemini_max_retries: int = 2  # 最多嘗試次數（含第一次）；逾時、429 等暫時性錯誤才重試
     google_maps_api_key: str = ""
     cors_origins: list[str] = ["http://localhost:4000"]
     data_dir: str = "/data"

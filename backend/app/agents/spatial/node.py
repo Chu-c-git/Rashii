@@ -3,6 +3,7 @@
 import base64
 import binascii
 import json
+import logging
 import re
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -10,6 +11,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from app.agents.llm import get_llm
 from app.agents.spatial.prompts import SYSTEM_PROMPT
 from app.agents.state import PropertyFeatures, RentState
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_IMAGE_PREFIX = "data:image/jpeg;base64,"
 DATA_URL_PATTERN = re.compile(r"data:(image/[\w.+-]+);base64,(.*)", re.DOTALL)
@@ -70,6 +73,17 @@ def build_photo_content(photos: list[str]) -> list[dict]:
     return content
 
 
+def failed_features(reason: str) -> PropertyFeatures:
+    """Gemini 失敗時的降級輸出：特徵全空，流程照常往下走。
+
+    訊息要保留「請補」：報告彙整靠這個關鍵字（PHOTO_REQUEST_KEYWORDS）請使用者重試，
+    使用者略過時則列入待確認，不會默默忽略照片分析失敗。
+    """
+    return PropertyFeatures(
+        warnings=[f"{reason}，未能分析照片，估價未參考屋況；請補傳照片重試，或略過"]
+    )
+
+
 def spatial_node(state: RentState) -> dict:
     """空間鑑識：呼叫 Gemini 看照片，回傳結構化的物件特徵。
 
@@ -88,5 +102,21 @@ def spatial_node(state: RentState) -> dict:
         HumanMessage(content=build_photo_content(photos)),
     ]
     llm = get_llm().with_structured_output(PropertyFeatures)
-    features = llm.invoke(messages)
+    try:
+        features = llm.invoke(messages)
+    except Exception as e:  # 逾時、429、結構化輸出解析失敗的例外型別各不相同，一律降級
+        logger.warning("空間鑑識呼叫 Gemini 失敗", exc_info=True)
+        return {"features": failed_features(_failure_reason(e))}
+    if features is None:  # 模型沒有照結構化格式回答
+        return {"features": failed_features("Gemini 沒有回傳可用的結果")}
     return {"features": features}
+
+
+def _failure_reason(error: Exception) -> str:
+    """給使用者看的失敗原因；完整錯誤只寫進 log。"""
+    text = f"{type(error).__name__} {error}".lower()
+    if "timeout" in text or "timed out" in text or "deadline" in text:
+        return "Gemini 逾時"
+    if "429" in text or "resource_exhausted" in text:
+        return "Gemini 用量超過上限（429）"
+    return "Gemini 呼叫失敗"

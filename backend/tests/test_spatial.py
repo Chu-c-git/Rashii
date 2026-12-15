@@ -1,9 +1,12 @@
 import pytest
 from langchain_core.messages import SystemMessage
 
+from app.agents.llm import get_llm
+from app.agents.reporter.checks import check_photo_requests
 from app.agents.spatial.node import normalize_photos, spatial_node, to_data_url
 from app.agents.spatial.prompts import SYSTEM_PROMPT
 from app.agents.state import PropertyFeatures
+from app.config import Settings
 
 PHOTOS = ["AAAA", "data:image/png;base64,BBBB"]  # 假的 base64，FakeLLM 不會解碼
 
@@ -99,3 +102,38 @@ def test_no_photos(monkeypatch):
     assert fake.messages is None
     assert isinstance(out["features"], PropertyFeatures)
     assert out["features"].warnings
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (TimeoutError("The read operation timed out"), "逾時"),
+        (RuntimeError("429 RESOURCE_EXHAUSTED"), "429"),
+        (ValueError("Failed to parse PropertyFeatures"), "呼叫失敗"),
+    ],
+)
+def test_llm_failure_degrades_to_empty_features(monkeypatch, error, reason):
+    class BrokenLLM(FakeLLM):
+        def invoke(self, messages):
+            raise error
+
+    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda: BrokenLLM(None))
+    features = spatial_node({"photos": PHOTOS})["features"]
+    assert features.building_type.value is None
+    assert reason in features.warnings[0]
+    # 報告彙整要看得到這個失敗，並讓使用者重試
+    assert check_photo_requests(features)[0]["gap"]["agent"] == "estimate"
+
+
+def test_llm_returns_none_degrades(monkeypatch):
+    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda: FakeLLM(None))
+    assert spatial_node({"photos": PHOTOS})["features"].warnings
+
+
+def test_get_llm_uses_timeout_and_retries_from_settings(monkeypatch):
+    settings = Settings(
+        gemini_model="fake", google_api_key="fake", gemini_timeout_sec=7, gemini_max_retries=3
+    )
+    monkeypatch.setattr("app.agents.llm.get_settings", lambda: settings)
+    llm = get_llm.__wrapped__()  # 跳過 lru_cache，避免影響其他測試
+    assert (llm.timeout, llm.max_retries) == (7, 3)

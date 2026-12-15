@@ -14,5 +14,7 @@ def get_llm(temperature: float = 0.2) -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
         model=settings.gemini_model,
         temperature=temperature,
+        timeout=settings.gemini_timeout_sec,
+        max_retries=settings.gemini_max_retries,
         google_api_key=settings.google_api_key or None,
     )
