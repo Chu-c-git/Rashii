@@ -7,6 +7,7 @@ from app.agents.critic.rules import (
     check_cited_comparables,
     check_cited_features,
     check_comparable_count,
+    check_dispersion,
     check_price_order,
     check_width_vs_confidence,
 )
@@ -242,3 +243,96 @@ def test_critic_outputs_feedback_matching_notes():
 
 def test_approve_has_empty_feedback():
     assert critic_node(make_state())["critic_feedback"] == []
+
+
+# ---------- 離散度（#19 N6）----------
+
+
+def _comp(cid, rent, area, room_type=None):
+    return Comparable(id=cid, source="實價登錄", rent=rent, area_ping=area, room_type=room_type)
+
+
+def _n6_comparables():
+    return [
+        _comp("a", 11000, 6.0),
+        _comp("b", 12200, 7.0),
+        _comp("c", 13000, 8.0),
+        _comp("d", 13999, 9.5),
+        _comp("e", 29000, 28.0),
+        _comp("f", 35000, 32.0),
+    ]
+
+
+def test_dispersion_flags_whole_floor_mixed_into_suites():
+    """6 坪套房的案例混入 28、32 坪整層住家 → 列出這兩筆離群案例。"""
+    issues = check_dispersion(_n6_comparables())
+    assert [i.code for i in issues] == ["high_dispersion"]
+    assert issues[0].target == "market"
+    assert issues[0].comparable_ids == ["e", "f"]
+
+
+def test_dispersion_ok_for_similar_comparables():
+    comps = [_comp(f"c{i}", 9000 + i * 150, 7.0 + i * 0.3) for i in range(6)]
+    assert check_dispersion(comps) == []
+
+
+def test_dispersion_uses_area_even_when_rent_looks_normal():
+    """租金接近但坪數差很多（例如雅房混入整層）也算離散度過高。"""
+    comps = [_comp("a", 10000, 6.0), _comp("b", 10500, 7.0), _comp("c", 11000, 25.0)]
+    assert check_dispersion(comps)[0].comparable_ids == ["c"]
+
+
+def test_dispersion_skipped_with_too_few_comparables():
+    assert check_dispersion([_comp("a", 10000, 6.0), _comp("b", 30000, 30.0)]) == []
+
+
+def test_critic_redo_market_on_high_dispersion_even_with_low_confidence():
+    """#19 N6：信心很低時寬區間規則不觸發，但離散度規則仍應退回市場分析。"""
+    est = make_estimate(
+        low=11000,
+        point=13999,
+        high=35000,
+        confidence=0.2,
+        cited_features=["renovation_level"],
+        cited_comparables=["a", "b"],
+    )
+    result = critic_node(make_state(comparables=_n6_comparables(), estimate=est))
+    assert result["critic_verdict"] == "redo_market"
+    assert [i.code for i in result["critic_feedback"]] == ["high_dispersion"]
+
+
+def test_dispersion_flags_mixed_room_types_even_with_moderate_numbers():
+    """租金、坪數差距都沒到門檻，但套房裡混進整層住家 → 仍視為離散度過高。"""
+    comps = [
+        _comp("a", 12000, 8.0, "獨立套房"),
+        _comp("b", 12500, 8.5, "獨立套房"),
+        _comp("c", 13000, 9.0, "分租套房"),
+        _comp("d", 13500, 9.0, "獨立套房"),
+        _comp("e", 18000, 14.0, "整層住家"),
+    ]
+    issues = check_dispersion(comps)
+    assert issues[0].comparable_ids == ["e"]
+    assert "房型不同" in issues[0].message
+
+
+def test_dispersion_tolerates_normal_spread_within_same_room_type():
+    """依資料庫校正：同房型案例租金差到 2 倍屬於正常範圍，不應退回。"""
+    comps = [
+        _comp("a", 8000, 6.0, "獨立套房"),
+        _comp("b", 10000, 7.0, "獨立套房"),
+        _comp("c", 12000, 8.0, "獨立套房"),
+        _comp("d", 14000, 9.0, "獨立套房"),
+        _comp("e", 16000, 10.0, "獨立套房"),
+    ]
+    assert check_dispersion(comps) == []
+
+
+def test_dispersion_ignores_missing_room_types():
+    """房型沒填的案例不參與房型判斷，只看數字。"""
+    comps = [
+        _comp("a", 12000, 8.0, "獨立套房"),
+        _comp("b", 12500, 8.5),
+        _comp("c", 13000, 9.0),
+        _comp("d", 13500, 9.0, "獨立套房"),
+    ]
+    assert check_dispersion(comps) == []
