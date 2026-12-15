@@ -1,6 +1,7 @@
 """多物件排序與敏感度分析所需的純函數（金額單位：元/月）。
 
-排序成本 = 單月淨支出 + 通勤成本 ；押金攤提不計入。
+排序成本 = 單月淨支出；押金攤提與通勤花費均不計入。
+通勤時間仍由 finance_node 的獨立欄位保留，通勤花費不參與排序或月成本。
 所有輸出金額以 round(value, 1) 處理。
 """
 
@@ -9,14 +10,13 @@ from collections.abc import Mapping, Sequence
 
 def ranking_cost(
     net_monthly_cost: float | None,
-    commute_monthly_cost: float,
+    commute_monthly_cost: float = 0.0,
 ) -> float | None:
-    """排序用的單月總成本。淨支出缺漏（None）時回傳 None，代表無法排序。"""
-    if commute_monthly_cost < 0:
-        raise ValueError("commute_monthly_cost 不可為負數")
+    """排序用的單月淨居住成本，不加通勤花費。淨支出缺漏（None）時回傳 None。"""
+    del commute_monthly_cost
     if net_monthly_cost is None:
         return None
-    return round(net_monthly_cost + commute_monthly_cost, 1)
+    return round(net_monthly_cost, 1)
 
 
 def rank_by_cost(costs: Sequence[tuple[str, float | None]]) -> list[str]:
