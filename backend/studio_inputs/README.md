@@ -108,7 +108,7 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 | `listing_area_s3` | 591 入口，listing 寫明 6 坪 | 目前仍由照片猜坪數（修正後 `area_ping=6.0`、信心 1.0） | #17 S3 | |
 | `critic_redo_low_confidence` | 被 Critic 退回，`building_type` 信心 0.40 | 目前 prompt 不含退回意見，信心多半不變（修正後只重看被點名欄位） | #17 N1 | |
 | `no_photos` | `photos=[]` | 不呼叫 Gemini，`warnings=["未提供照片，無法進行空間鑑識"]` | — | ✅ |
-| `invalid_photo_data` | 非 base64 字串、缺逗號的 data URL | `to_data_url` 丟 ValueError（友善訊息），不送 Gemini | #17 F9（對照） | ✅ |
+| `invalid_photo_data` | 非 base64 字串、缺逗號的 data URL | 兩張都略過、不送 Gemini，`warnings` 說明第 1、2 張無法讀取 | #17 F9（對照） | ✅ |
 
 #17 F9（Gemini 逾時／429）無法用輸入重現，需模擬 LLM 失敗。
 

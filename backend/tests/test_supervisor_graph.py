@@ -14,10 +14,11 @@ from app.agents.supervisor.graph import (
     make_estimate_node,
     schedule_input,
 )
+from tests.conftest import make_photo
 from tests.test_market_graph import _base_features, _sample_row
 from tests.test_real_estate import FakeRepo
 
-PHOTO = "data:image/jpeg;base64,AAAA"
+PHOTO = make_photo()
 BASE_INPUT = {"photos": [PHOTO], "address": "台北市文山區", "asking_rent_ntd": 19000}
 
 

@@ -1,12 +1,14 @@
 {
-  "description": "錯誤：第 1 張照片不是 base64（not_base64!!），第 2 張是缺逗號的 data URL（Studio 常見的貼錯方式）。預期：組 prompt 時 to_data_url 丟 ValueError（「照片不是有效的 base64」），節點失敗，不會送到 Gemini。可離線執行。另可把 photos 改成 [\"[\\\"abc\\\"]\"]（整段 JSON 陣列被當成一個字串）觀察 normalize_photos 的攤平行為。注意：這個錯誤目前會讓整張圖失敗，與 #17 F9（Gemini 失敗降級）是不同情境；F9 要在 Gemini 逾時／429 時才會出現，無法用輸入重現。",
+  "description": "錯誤：第 1 張照片不是 base64（not_base64!!），第 2 張是缺逗號的 data URL（Studio 常見的貼錯方式）。預期：兩張都略過、不呼叫 Gemini，節點正常結束，features.warnings 說明第 1、2 張無法讀取並請使用者補傳。可離線執行。另可混入一張正常照片，確認只略過壞的那張。",
   "graph": "1_spatial",
   "issues": [
     "#17 F9"
   ],
   "offline_invoke": true,
   "offline_expect": {
-    "__raises__": "ValueError"
+    "features.warnings": [
+      "第 1、2 張照片無法讀取，已略過；請補傳 JPG、PNG 或 WebP 照片，或略過"
+    ]
   },
   "input": {
     "photos": [
