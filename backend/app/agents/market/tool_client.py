@@ -140,7 +140,12 @@ class MCPMarketTools:
         return _structured(result)
 
     def call(self, name: str, arguments: dict[str, Any]) -> Any:
-        return _run_sync(self._call(name, arguments))
+        try:
+            return _run_sync(self._call(name, arguments))
+        except MarketToolError:
+            raise
+        except Exception as exc:
+            raise MarketToolError(f"MCP 工具 {name} 呼叫失敗：{exc}") from exc
 
     def query_comparables(
         self,

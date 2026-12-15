@@ -67,7 +67,11 @@ def listings_to_comparables(listings: Iterable[Mapping[str, Any]]) -> pd.DataFra
     records = []
     for li in listings:
         lat, lng = li["lat"], li["lng"]
-        has_coords = lat is not None and lng is not None
+        has_coords = (
+            lat is not None
+            and lng is not None
+            and not (float(lat) == 0.0 and float(lng) == 0.0)
+        )
         records.append(
             {
                 "source": SOURCE_LIVE,
