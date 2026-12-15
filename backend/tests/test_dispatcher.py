@@ -95,19 +95,26 @@ def dispatcher_graph():
 
 
 def test_rent_string_is_parsed():
-    result = dispatcher_node({"photos": [PHOTO], "asking_rent_ntd": "1.8萬"})
-    assert result["listing"].rent_ntd == 18000
-    assert result["asking_rent_ntd"] == 18000
+    for text in ("1.8萬", "一萬八", "1萬8"):
+        result = dispatcher_node({"photos": [PHOTO], "asking_rent_ntd": text})
+        assert result["listing"].rent_ntd == 18000
+        assert result["asking_rent_ntd"] == 18000
 
 
-@pytest.mark.parametrize("bad", ["一萬八", -5, 0])
+def test_negotiable_rent_means_no_asking_price():
+    result = dispatcher_node({"photos": [PHOTO], "asking_rent_ntd": "面議"})  # 不會 interrupt
+    assert result["listing"].rent_ntd is None
+    assert result["asking_rent_ntd"] is None
+
+
+@pytest.mark.parametrize("bad", ["一萬八左右", -5, 0])
 def test_invalid_rent_interrupts_until_valid(bad):
     g = dispatcher_graph()
     config = {"configurable": {"thread_id": "t1"}}
     first = g.invoke({"photos": [PHOTO], "asking_rent_ntd": bad}, config)
     payload = first["__interrupt__"][0].value
     assert payload["fields"] == ["asking_rent_ntd"]
-    assert "格式" in payload["reason"]
+    assert "大於 0" in payload["reason"]
 
     again = g.invoke(Command(resume={"asking_rent_ntd": "還是不對"}), config)
     assert "還是不對" in again["__interrupt__"][0].value["reason"]
@@ -122,7 +129,7 @@ def test_invalid_rent_interrupts_until_valid(bad):
 def test_invalid_rent_can_be_skipped(answer):
     g = dispatcher_graph()
     config = {"configurable": {"thread_id": "t1"}}
-    g.invoke({"photos": [PHOTO], "asking_rent_ntd": "一萬八"}, config)
+    g.invoke({"photos": [PHOTO], "asking_rent_ntd": -5}, config)
     result = g.invoke(Command(resume=answer), config)
     assert "__interrupt__" not in result
     assert result["listing"].rent_ntd is None
@@ -133,7 +140,7 @@ def test_invalid_rent_in_photo_answer_is_asked_again():
     g = dispatcher_graph()
     config = {"configurable": {"thread_id": "t1"}}
     g.invoke({"address": "台北市文山區"}, config)
-    second = g.invoke(Command(resume={"photos": [PHOTO], "asking_rent_ntd": "面議"}), config)
+    second = g.invoke(Command(resume={"photos": [PHOTO], "asking_rent_ntd": 0}), config)
     assert second["__interrupt__"][0].value["fields"] == ["asking_rent_ntd"]
     result = g.invoke(Command(resume={"asking_rent_ntd": 18000}), config)
     assert result["photos"] == [PHOTO]

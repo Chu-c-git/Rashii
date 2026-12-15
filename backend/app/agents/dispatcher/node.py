@@ -16,7 +16,7 @@ from langgraph.types import interrupt
 
 from app.agents.dispatcher.tool_client import ListingTools, get_listing_tools
 from app.agents.state import Listing, SupervisorState, TaskName
-from app.tools.input_parsing import parse_rent_ntd
+from app.tools.input_parsing import is_negotiable, parse_rent_ntd
 from app.tools.listing_extractor import ListingFetchError, download_photos, parse_591_id
 from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
 
@@ -32,7 +32,8 @@ INPUT_KEYS = (
 )
 ANSWER_KEYS = ("photos", "address", "asking_rent_ntd")  # need_input 表單可回填的欄位
 RENT_FORMAT_HINT = (
-    "開價格式無法辨識，請輸入大於 0 的每月租金，例如 18000、18,000 或 1.8萬（元/月）。"
+    "開價必須是大於 0 的每月租金，例如 18000、18,000 或 1.8萬（元/月）。"
+    "沒有公開開價請留空或填「面議」。"
 )
 
 
@@ -61,9 +62,9 @@ def ask_user(inputs: dict, reason: str, fields: list[str]) -> None:
 
 
 def has_invalid_rent(inputs: dict) -> bool:
-    """有填開價但看不懂；沒填（None 或空字串）不算錯。"""
+    """有填開價但看不懂，或不是正數；沒填（None、空字串）與「面議」不算錯。"""
     value = inputs.get("asking_rent_ntd")
-    if value is None or (isinstance(value, str) and not value.strip()):
+    if value is None or (isinstance(value, str) and not value.strip()) or is_negotiable(value):
         return False
     return parse_rent_ntd(value) is None
 
