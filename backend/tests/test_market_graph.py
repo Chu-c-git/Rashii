@@ -7,7 +7,7 @@ from mcp import Client
 from app.agents.critic.node import critic_node
 from app.agents.market.graph import CriticFeedbackFilters, build_market_graph
 from app.agents.market.tool_client import LocalMarketTools, MCPMarketTools
-from app.agents.state import FieldEvidence, Listing, PropertyFeatures
+from app.agents.state import CriticIssue, FieldEvidence, Listing, PropertyFeatures
 from app.mcp_servers import server as mcp_server
 from app.mcp_servers.server import mcp
 from tests.test_real_estate import FakeRepo
@@ -85,8 +85,11 @@ def test_market_graph_normal_first_run_zero_llm():
     assert result["insufficient_sample"] is False
     assert len(result["comparables"]) == 5
     assert result["estimate"].low <= result["estimate"].point <= result["estimate"].high
+    assert result["estimate"].reasoning.strip() != ""
+    assert "5 筆" in result["estimate"].reasoning
     assert len(result["nearby_areas"]) >= 1
     assert any("租金" in log for log in result["query_log"])
+    assert any("CV=" in log for log in result["query_log"])
     assert not any("交通便利" in log for log in result["query_log"])
 
     # 驗證下游 Critic 能直接 approve
@@ -259,3 +262,127 @@ def test_market_graph_runs_through_mcp_server(monkeypatch):
     assert result["insufficient_sample"] is False
     assert len(result["comparables"]) == 5
     assert isinstance(result["comparables"][0].deal_date, date)
+
+
+def test_market_graph_stops_without_relax_when_mcp_unreachable(monkeypatch):
+    class BrokenClient:
+        calls = 0
+
+        def __init__(self, target):
+            pass
+
+        async def __aenter__(self):
+            BrokenClient.calls += 1
+            raise ConnectionError("connection refused")
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr("mcp.Client", BrokenClient)
+
+    graph = build_market_graph(tools=MCPMarketTools("http://127.0.0.1:1/mcp"))
+    initial = {
+        "features": _base_features(),
+        "location": [24.99, 121.55],
+        "critic_notes": [],
+    }
+    order = _node_order(graph, initial)
+    assert BrokenClient.calls == 1
+    assert order == ["intake", "query_comparables", "mark_insufficient", "respond"]
+
+    result = graph.invoke(initial)
+    assert result["insufficient_sample"] is True
+    assert result["estimate"].insufficient_sample is True
+    assert "工具失敗" in result["estimate"].reasoning
+    assert any("工具失敗" in log for log in result["query_log"])
+    assert not any("放寬至上限" in log for log in result["query_log"])
+
+
+def test_market_graph_falls_back_to_listing_area_and_floor_when_missing_or_low_conf():
+    # 比較案例皆為 10 坪、3 樓，目標物件為 6 坪、5 樓（features 坪數缺失、樓層低信心）
+    rows = [_sample_row(i, rent=15000.0) for i in range(5)]
+    for row in rows:
+        row["room_type"] = "分租套房"
+        row["area_ping"] = 10.0
+        row["floor"] = 3
+    repo = FakeRepo(rows=rows)
+
+    features = PropertyFeatures(
+        building_type=FieldEvidence(value="公寓", confidence=0.9),
+        area_ping=FieldEvidence(value=None, confidence=0.0),
+        renovation_level=FieldEvidence(value="一般", confidence=0.8),
+        housing_floor=FieldEvidence(value=1, confidence=0.2),
+        has_elevator=FieldEvidence(value=False, confidence=0.9),
+    )
+    listing = Listing(
+        source="591",
+        source_id="R200",
+        rent_ntd=10000,
+        area_ping=6.0,
+        floor=5,
+        included_fees=[],
+    )
+
+    graph = build_market_graph(tools=LocalMarketTools(repo))
+    result = graph.invoke(
+        {
+            "features": features,
+            "listing": listing,
+            "location": [24.99, 121.55],
+            "critic_notes": [],
+        }
+    )
+    assert result["insufficient_sample"] is False
+    # 6.0 坪 < 15 坪會推論為套房（這裡測試集房型為分租套房，若放寬不限房型仍可取得）
+    # 確定性調整應依 6.0 坪（與案例 10 坪差 4 坪）而非空值不調整
+    assert result["estimate"].point < 15000
+    assert any("area_ping" in log and "6.0" in log for log in result["query_log"])
+    assert any("housing_floor" in log and "5" in log for log in result["query_log"])
+    assert "area_ping" not in result["estimate"].cited_features
+    assert "housing_floor" not in result["estimate"].cited_features
+
+
+def test_market_graph_tightens_on_high_dispersion_without_llm():
+    from app.tools.real_estate import compute_rent_cv
+
+    # 5 筆正常套房 + 1 筆極端離群租金套房（同一房型）
+    rows = [_sample_row(i, rent=15000 + i * 200) for i in range(5)]
+    rows.append(_sample_row(99, rent=48000))
+    repo = FakeRepo(rows=rows)
+
+    class FailIfCalledLLM:
+        def with_structured_output(self, schema):
+            raise AssertionError("結構化 critic_feedback 不應呼叫 LLM")
+
+    graph = build_market_graph(tools=LocalMarketTools(repo), llm=FailIfCalledLLM())
+
+    first_round = graph.invoke(
+        {
+            "features": _base_features(),
+            "listing": Listing(source="591", source_id="R300", room_type="獨立套房"),
+            "location": [24.99, 121.55],
+            "critic_notes": [],
+        }
+    )
+    first_cv = compute_rent_cv([c.adjusted_rent for c in first_round["comparables"]])
+
+    second_round = graph.invoke(
+        {
+            "features": _base_features(),
+            "listing": Listing(source="591", source_id="R300", room_type="獨立套房"),
+            "location": [24.99, 121.55],
+            "critic_feedback": [
+                CriticIssue(
+                    target="market",
+                    code="high_dispersion",
+                    message="比較案例租金離散度過高",
+                )
+            ],
+            "critic_notes": ["比較案例租金離散度過高"],
+        }
+    )
+    second_cv = compute_rent_cv([c.adjusted_rent for c in second_round["comparables"]])
+    assert second_cv is not None and first_cv is not None and second_cv < first_cv
+    assert len(second_round["comparables"]) == 5
+    assert not any("放寬為不限相似房型" in log for log in second_round["query_log"])
+    assert any("IQR" in log for log in second_round["query_log"])

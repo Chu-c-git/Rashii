@@ -277,9 +277,8 @@ def live_to_records(
         end = month_start(end_ts) or start
 
         lat, lng = _to_float(li.get("lat")), _to_float(li.get("lng"))
-        h3_cell = (
-            h3.latlng_to_cell(lat, lng, H3_RES) if lat is not None and lng is not None else None
-        )
+        has_coords = lat is not None and lng is not None and not (lat == 0.0 and lng == 0.0)
+        h3_cell = h3.latlng_to_cell(lat, lng, H3_RES) if has_coords else None
         if h3_cell is None:
             missing_coords_listings += 1
 
