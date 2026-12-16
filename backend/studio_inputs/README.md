@@ -106,7 +106,7 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 |---|---|---|---|---|
 | `normal_new_interior` | set_1_new 8 張新裝潢照片（可換 set_2_old 當對照組） | `renovation_level≈新裝潢`；坪數／樓層／電梯常為空，信心不穩，約 15 秒 | #17 S3、S4、#18 N5 | |
 | `listing_area_s3` | 591 入口，listing 寫明 6 坪 | 目前仍由照片猜坪數（修正後 `area_ping=6.0`、信心 1.0） | #17 S3 | |
-| `critic_redo_low_confidence` | 被 Critic 退回，`building_type` 信心 0.40 | 目前 prompt 不含退回意見，信心多半不變（修正後只重看被點名欄位） | #17 N1 | |
+| `critic_redo_low_confidence` | 被 Critic 退回，`building_type` 信心 0.40 | prompt 帶入退回意見，只重看被點名欄位（`building_type`），其餘欄位沿用輸入的 features | #17 N1 | |
 | `no_photos` | `photos=[]` | 不呼叫 Gemini，`warnings=["未提供照片，無法進行空間鑑識"]` | — | ✅ |
 | `invalid_photo_data` | 非 base64 字串、缺逗號的 data URL | 兩張都略過、不送 Gemini，`warnings` 說明第 1、2 張無法讀取 | #17 F9（對照） | ✅ |
 

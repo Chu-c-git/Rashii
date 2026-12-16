@@ -1,5 +1,5 @@
 {
-  "description": "邊界：被 Critic 退回的第 2 輪（#17 N1）。上一輪 building_type 信心 0.40，critic_feedback 點名 target = \"features\"、field = \"building_type\"。目前行為：prompt 沒有帶入 critic_notes／critic_feedback，整份重看，building_type 信心多半不變，其他欄位也可能被改掉。修正後預期：只重新判斷 building_type 並說明依據哪幾張照片，其他欄位沿用輸入的 features。會呼叫 Gemini。",
+  "description": "邊界：被 Critic 退回的第 2 輪（#17 N1）。上一輪 building_type 信心 0.40，critic_feedback 點名 target = \"features\"、field = \"building_type\"。預期：prompt 帶入退回意見，只重新判斷 building_type 並說明依據哪幾張照片，其他欄位沿用輸入的 features；重看呼叫失敗時保留上一輪結果並加警告。會呼叫 Gemini。",
   "graph": "1_spatial",
   "issues": [
     "#17 N1"

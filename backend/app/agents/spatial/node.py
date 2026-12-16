@@ -6,7 +6,7 @@ import logging
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.llm import get_llm
-from app.agents.spatial.prompts import SYSTEM_PROMPT
+from app.agents.spatial.prompts import SYSTEM_PROMPT, build_recheck_prompt
 from app.agents.state import PropertyFeatures, RentState
 from app.tools.photo import PhotoError, prepare_photo
 
@@ -69,41 +69,112 @@ def failed_features(reason: str) -> PropertyFeatures:
     )
 
 
+EVIDENCE_FIELDS = tuple(n for n in PropertyFeatures.model_fields if n != "warnings")
+
+
+def _read(item, key: str):
+    """CriticIssue 物件與 dict 兩種形式都讀得到（State 經序列化後可能是 dict）。"""
+    return item.get(key) if isinstance(item, dict) else getattr(item, key, None)
+
+
+def flagged_fields(feedback: list | None) -> dict[str, str]:
+    """Critic 點名要重看的特徵欄位 → 說明；略過非 features 的項目與不存在的欄位名稱。"""
+    flagged: dict[str, str] = {}
+    for item in feedback or []:
+        field = _read(item, "field")
+        if _read(item, "target") == "features" and field in EVIDENCE_FIELDS:
+            flagged[field] = _read(item, "message") or ""
+    return flagged
+
+
+def _merge_warnings(*groups: list[str]) -> list[str]:
+    """依序合併警告並去除重複。"""
+    return list(dict.fromkeys(w for group in groups for w in group))
+
+
+def merge_recheck(
+    previous: PropertyFeatures, new: PropertyFeatures, fields: list[str]
+) -> PropertyFeatures:
+    """被點名的欄位採用新結果，其餘欄位沿用上一輪，避免其他欄位被改壞。"""
+    update = {name: getattr(new, name) for name in fields}
+    update["warnings"] = _merge_warnings(previous.warnings, new.warnings)
+    return previous.model_copy(update=update)
+
+
+def keep_previous(previous: PropertyFeatures, reason: str, fields: list[str]) -> PropertyFeatures:
+    """重看失敗：保留上一輪特徵並加警告。
+
+    刻意不寫「請補」「補照」「請拍」：這些字會讓報告彙整向使用者要照片，
+    但這裡問題出在重看的呼叫，補照片也沒有用。
+    """
+    warning = f"{reason}，未能重新確認 {'、'.join(fields)}，沿用上一輪結果"
+    return previous.model_copy(update={"warnings": _merge_warnings(previous.warnings, [warning])})
+
+
 def spatial_node(state: RentState) -> dict:
     """空間鑑識：呼叫 Gemini 看照片，回傳結構化的物件特徵。
 
+    被 Critic 退回時（critic_feedback 有 target == "features" 的項目），
+    只重看被點名的欄位，其餘沿用上一輪 features。
+
     TODO(練習 3 進階)：內部「感知→規劃→行動→觀察→反思」迴圈
       - 信心不足的欄位重看照片，最多 3 輪；仍不足就產生補件請求
-      - 被 Critic 退回時只處理 state["critic_notes"] 指出的問題
       - 迴圈可以寫成這個 Agent 自己的 subgraph
     """
     photos = normalize_photos(state.get("photos") or [])
+    previous = state.get("features")
+    if isinstance(previous, dict):
+        previous = PropertyFeatures.model_validate(previous)
+    flagged = flagged_fields(state.get("critic_feedback")) if previous is not None else {}
+    fields = list(flagged)
 
     if not photos:
+        if fields:
+            return {"features": keep_previous(previous, "未提供照片", fields)}
         return {"features": PropertyFeatures(warnings=["未提供照片，無法進行空間鑑識"])}
 
     content, rejected = build_photo_content(photos)
     photo_warnings = rejected_photo_warnings(rejected)
     if not content:  # 沒有任何一張能用，不必呼叫 Gemini
+        if fields:
+            kept = keep_previous(previous, "沒有可用的照片", fields)
+            return {
+                "features": kept.model_copy(
+                    update={"warnings": _merge_warnings(photo_warnings, kept.warnings)}
+                )
+            }
         return {"features": PropertyFeatures(warnings=photo_warnings)}
 
-    features = analyze_photos(content)
+    if fields:
+        content = [{"type": "text", "text": build_recheck_prompt(flagged)}, *content]
+    result = analyze_photos(content)
+    if isinstance(result, str):  # 失敗原因
+        if fields:
+            features = keep_previous(previous, result, fields)
+        else:
+            features = failed_features(result)
+    elif fields:
+        features = merge_recheck(previous, result, fields)
+    else:
+        features = result
     if photo_warnings:
-        features = features.model_copy(update={"warnings": photo_warnings + features.warnings})
+        features = features.model_copy(
+            update={"warnings": _merge_warnings(photo_warnings, features.warnings)}
+        )
     return {"features": features}
 
 
-def analyze_photos(content: list[dict]) -> PropertyFeatures:
-    """呼叫 Gemini；失敗時回傳降級結果，不丟例外。"""
+def analyze_photos(content: list[dict]) -> PropertyFeatures | str:
+    """呼叫 Gemini；成功回傳特徵，失敗回傳給使用者看的失敗原因，不丟例外。"""
     messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=content)]
     llm = get_llm().with_structured_output(PropertyFeatures)
     try:
         features = llm.invoke(messages)
     except Exception as e:  # 逾時、429、結構化輸出解析失敗的例外型別各不相同，一律降級
         logger.warning("空間鑑識呼叫 Gemini 失敗", exc_info=True)
-        return failed_features(_failure_reason(e))
+        return _failure_reason(e)
     if features is None:  # 模型沒有照結構化格式回答
-        return failed_features("Gemini 沒有回傳可用的結果")
+        return "Gemini 沒有回傳可用的結果"
     return features
 
 

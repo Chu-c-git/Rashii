@@ -5,7 +5,7 @@ from app.agents.llm import get_llm
 from app.agents.reporter.checks import check_photo_requests
 from app.agents.spatial.node import normalize_photos, spatial_node
 from app.agents.spatial.prompts import SYSTEM_PROMPT
-from app.agents.state import PropertyFeatures
+from app.agents.state import CriticIssue, FieldEvidence, PropertyFeatures
 from app.config import Settings
 from tests.conftest import make_photo
 
@@ -128,3 +128,113 @@ def test_get_llm_uses_timeout_and_retries_from_settings(monkeypatch):
     monkeypatch.setattr("app.agents.llm.get_settings", lambda: settings)
     llm = get_llm.__wrapped__()  # 跳過 lru_cache，避免影響其他測試
     assert (llm.timeout, llm.max_retries) == (7, 3)
+
+
+# --- N1：被 Critic 退回時只重看被點名的欄位 ---
+
+
+def previous_features() -> PropertyFeatures:
+    return PropertyFeatures(
+        building_type=FieldEvidence[str](value="公寓", confidence=0.4, source_photos=[0]),
+        area_ping=FieldEvidence[float](value=8.0, confidence=0.55, source_photos=[1]),
+        renovation_level=FieldEvidence[str](value="老舊", confidence=0.85, source_photos=[1, 3]),
+        warnings=["舊警告"],
+    )
+
+
+def flagged(field="building_type", target="features"):
+    return CriticIssue(
+        target=target,
+        code="low_feature_confidence",
+        field=field,
+        message=f"特徵「{field}」信心只有 0.40，請重看照片確認",
+    )
+
+
+def rerun_result() -> PropertyFeatures:
+    """Gemini 重看的結果：被點名的欄位變高信心，其他欄位刻意給不同的值。"""
+    return PropertyFeatures(
+        building_type=FieldEvidence[str](value="電梯大樓", confidence=0.9, source_photos=[2]),
+        area_ping=FieldEvidence[float](value=30.0, confidence=0.9, source_photos=[2]),
+        renovation_level=FieldEvidence[str](value="新裝潢", confidence=0.9, source_photos=[2]),
+        warnings=["舊警告", "新警告"],
+    )
+
+
+def run_recheck(monkeypatch, state_extra, result=None, llm=None):
+    fake = llm or FakeLLM(result=result if result is not None else rerun_result())
+    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda *a, **k: fake)
+    out = spatial_node({"photos": PHOTOS, **state_extra})
+    return out["features"], fake
+
+
+def test_recheck_prompt_contains_flagged_field(monkeypatch):
+    _, fake = run_recheck(
+        monkeypatch, {"features": previous_features(), "critic_feedback": [flagged()]}
+    )
+    prompt = str(fake.messages[1].content)
+    assert "building_type" in prompt and "信心只有 0.40" in prompt
+    assert "area_ping" not in prompt  # 沒被點名的欄位不會出現在重看指示
+    assert "照片 0：" in prompt  # 照片仍然照常送出
+
+
+def test_recheck_keeps_unflagged_fields(monkeypatch):
+    prev = previous_features()
+    features, _ = run_recheck(monkeypatch, {"features": prev, "critic_feedback": [flagged()]})
+    assert features.building_type.value == "電梯大樓"  # 被點名 → 新結果
+    assert features.building_type.confidence == 0.9
+    assert features.area_ping == prev.area_ping  # 其餘沿用上一輪
+    assert features.renovation_level == prev.renovation_level
+    assert features.warnings == ["舊警告", "新警告"]  # 去除重複
+
+
+def test_recheck_accepts_dict_inputs(monkeypatch):
+    prev = previous_features()
+    features, _ = run_recheck(
+        monkeypatch,
+        {
+            "features": prev.model_dump(),
+            "critic_feedback": [flagged().model_dump()],
+        },
+    )
+    assert features.building_type.value == "電梯大樓"
+    assert features.area_ping == prev.area_ping
+
+
+def test_recheck_ignores_market_and_unknown_fields(monkeypatch):
+    feedback = [flagged(target="market"), flagged("no_such_field"), flagged("warnings")]
+    features, fake = run_recheck(
+        monkeypatch, {"features": previous_features(), "critic_feedback": feedback}
+    )
+    # 沒有可處理的項目 → 視為一般第一輪，不帶重看指示，整份採用新結果
+    assert "重新判斷" not in str(fake.messages[1].content)
+    assert features.area_ping.value == 30.0
+
+
+def test_recheck_failure_keeps_previous_without_photo_request(monkeypatch):
+    class BrokenLLM(FakeLLM):
+        def invoke(self, messages):
+            raise TimeoutError("timed out")
+
+    prev = previous_features()
+    features, _ = run_recheck(
+        monkeypatch,
+        {"features": prev, "critic_feedback": [flagged()]},
+        llm=BrokenLLM(None),
+    )
+    assert features.building_type == prev.building_type
+    assert features.area_ping == prev.area_ping
+    assert "逾時" in features.warnings[-1] and "building_type" in features.warnings[-1]
+    assert features.warnings[0] == "舊警告"
+    assert check_photo_requests(features) == []  # 不會叫使用者補照片
+
+
+def test_recheck_returns_none_keeps_previous(monkeypatch):
+    prev = previous_features()
+    features, _ = run_recheck(
+        monkeypatch,
+        {"features": prev, "critic_feedback": [flagged()]},
+        llm=FakeLLM(None),
+    )
+    assert features.building_type == prev.building_type
+    assert check_photo_requests(features) == []
