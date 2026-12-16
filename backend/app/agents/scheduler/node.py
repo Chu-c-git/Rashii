@@ -137,6 +137,28 @@ def _dropped_ids(alternative: dict) -> list[str]:
     return list(alternative["schedule"]["conflicts"])
 
 
+def _ask(
+    questions: list[str],
+    missing: list[dict],
+    question: str,
+    scope: str,
+    field: str,
+    candidate: CandidateInput | None = None,
+) -> None:
+    """加入一個問題，同時記下它對應的欄位（questions 與 missing 一一對應）。"""
+    item: dict = {"scope": scope, "field": field, "question": question}
+    if candidate is not None:
+        item = {
+            "scope": scope,
+            "listing_id": candidate["listing_id"],
+            "title": _title(candidate),
+            "field": field,
+            "question": question,
+        }
+    questions.append(question)
+    missing.append(item)
+
+
 # ---------- 節點 ----------
 
 
@@ -338,10 +360,11 @@ def understand_node(state: SchedulerState) -> dict:
     constraints = dict(state.get("constraints") or {})
     assumptions: list[str] = list(state.get("data_notes") or [])
     questions: list[str] = []
+    missing: list[dict] = []  # 與 questions 一一對應的結構化缺漏欄位，給前端畫表單
     defaulted = [k for k in ("mode", "allow_taxi", "allow_split_days") if k not in constraints]
 
     if not constraints.get("start_location"):
-        questions.append("請提供出發地點（地址或座標）。")
+        _ask(questions, missing, "請提供出發地點（地址或座標）。", "constraints", "start_address")
     if not constraints.get("available_from") or not constraints.get("available_until"):
         constraints.setdefault("available_from", DEFAULT_DAY[0])
         constraints.setdefault("available_until", DEFAULT_DAY[1])
@@ -363,7 +386,13 @@ def understand_node(state: SchedulerState) -> dict:
         day_from = hhmm_to_minute(constraints["available_from"])
         day_until = hhmm_to_minute(constraints["available_until"])
     except ValueError:
-        questions.append("你當天可以看房的時間格式看不懂，請用「13:00 到 18:00」這樣的格式。")
+        _ask(
+            questions,
+            missing,
+            "你當天可以看房的時間格式看不懂，請用「13:00 到 18:00」這樣的格式。",
+            "constraints",
+            "available_time",
+        )
         day_from, day_until = (hhmm_to_minute(t) for t in DEFAULT_DAY)
 
     visits: list[dict] = []
@@ -374,7 +403,14 @@ def understand_node(state: SchedulerState) -> dict:
             assumptions.append(f"「{title}」的房東說當天不行，這次不排，可以考慮改天再看。")
             continue
         if not candidate.get("location"):
-            questions.append(f"請提供「{title}」的地址或座標。")
+            _ask(
+                questions,
+                missing,
+                f"請提供「{title}」的地址或座標。",
+                "candidate",
+                "address",
+                candidate,
+            )
             continue
 
         room_type = candidate.get("room_type")
@@ -392,8 +428,13 @@ def understand_node(state: SchedulerState) -> dict:
             if not window and text:
                 parsed = parse_availability(text) or parse_with_llm(text)
                 if parsed is None:
-                    questions.append(
-                        f"「{title}」的房東說「{text}」，我看不出確切時間，請問大概幾點到幾點？"
+                    _ask(
+                        questions,
+                        missing,
+                        f"「{title}」的房東說「{text}」，我看不出確切時間，請問大概幾點到幾點？",
+                        "candidate",
+                        "window",
+                        candidate,
                     )
                     continue
                 window = [parsed["start"], parsed["end"]]
@@ -440,6 +481,7 @@ def understand_node(state: SchedulerState) -> dict:
         "visits": visits,
         "assumptions": assumptions,
         "questions": questions,
+        "missing": missing,
         "planning_mode": mode,
         "defaulted_fields": defaulted,
         "status": "need_info" if questions else "awaiting_confirmation",
@@ -447,22 +489,43 @@ def understand_node(state: SchedulerState) -> dict:
     }
 
 
+def _apply_answer(state: SchedulerState, answer) -> tuple[dict, list[str]]:
+    """把使用者的回答併進候選物件與條件，並檢查格式；回傳 (更新, 格式錯誤)。"""
+    if not isinstance(answer, dict):
+        return {}, ["回答要是 {candidates, constraints} 的資料，請重新填寫。"]
+    patch, new_constraints = answer.get("candidates") or {}, answer.get("constraints") or {}
+    if not isinstance(patch, dict) or not all(isinstance(v, dict) for v in patch.values()):
+        return {}, ["candidates 要是 {物件編號: {欄位: 值}}，請重新填寫。"]
+    if not isinstance(new_constraints, dict):
+        return {}, ["constraints 要是 {欄位: 值}，請重新填寫。"]
+    request, errors = check_schedule_request(
+        {
+            "candidates": _merge_updates(state.get("candidates") or [], patch),
+            "constraints": {**(state.get("constraints") or {}), **new_constraints},
+        }
+    )
+    if errors:
+        return {}, errors
+    return {"candidates": request["candidates"], "constraints": request["constraints"]}, []
+
+
 def ask_user_node(state: SchedulerState) -> dict:
     """人機協作：資料不足時停下來問使用者（interrupt），補齊後重新檢查。
 
     恢復時傳入：{"candidates": {listing_id: {欄位: 值}}, "constraints": {欄位: 值}}
+    表單填錯格式不會中斷執行：把錯誤放進 notice，同樣的問題再問一次。
     """
-    answer = interrupt(
-        {
-            "type": "need_info",
-            "questions": state.get("questions", []),
-            "assumptions": state.get("assumptions", []),
-        }
-    )
-    return {
-        "candidates": _merge_updates(state.get("candidates") or [], answer.get("candidates", {})),
-        "constraints": {**(state.get("constraints") or {}), **answer.get("constraints", {})},
+    payload = {
+        "type": "need_info",
+        "questions": state.get("questions", []),
+        "missing": state.get("missing", []),
+        "assumptions": state.get("assumptions", []),
     }
+    while True:
+        update, errors = _apply_answer(state, interrupt(payload))
+        if not errors:
+            return update
+        payload = {**payload, "notice": "你填的內容格式不對：" + "；".join(errors)}
 
 
 def plan_node(state: SchedulerState, tools: SchedulingTools | None = None) -> dict:
@@ -679,6 +742,11 @@ def confirm_node(state: SchedulerState) -> dict:
             "type": "confirm",
             "notice": state.get("reply_notice") or None,
             "recommendation": state["recommendation"],
+            "route": _build_itinerary(
+                state,
+                state["recommendation"]["schedule"],
+                state["recommendation"].get("second_day"),
+            ),
             "alternatives": [
                 {"kind": a["kind"], "summary": a["summary"], "total_ntd": a["cost"]["total_ntd"]}
                 for a in plan["alternatives"]
@@ -755,6 +823,33 @@ def _describe_update(fields: dict) -> str:
     return f"可看時段 {start}–{end}"
 
 
+def _build_itinerary(state: SchedulerState, schedule: dict, second_day: dict | None) -> list[dict]:
+    """把某個方案（第一天 + 第二天）轉成行程表：每站含時間、地址與座標。"""
+    candidates = {c["listing_id"]: c for c in state.get("candidates") or []}
+    visits = {v["listing_id"]: v for v in state.get("visits") or []}
+    items = []
+    for day, result in ((1, schedule), (2, second_day)):
+        if not result:
+            continue
+        for lid in result["order"]:
+            start = result["arrival"][lid]
+            candidate = candidates.get(lid)
+            lat, lng = visits[lid]["location"]
+            items.append(
+                {
+                    "day": day,
+                    "listing_id": lid,
+                    "title": _title(candidate) if candidate else lid,
+                    "address": (candidate or {}).get("address"),
+                    "lat": float(lat),
+                    "lng": float(lng),
+                    "start": minute_to_hhmm(start),
+                    "end": minute_to_hhmm(start + visits[lid]["duration"]),
+                }
+            )
+    return items
+
+
 def finalize_node(state: SchedulerState, memory: PreferenceMemory | None = None) -> dict:
     """輸出最終行程表與行事曆檔，並記住使用者這次自己提供的偏好（長期記憶）。"""
     choice = state.get("user_decision", {}).get("choice", "recommended")
@@ -767,23 +862,7 @@ def finalize_node(state: SchedulerState, memory: PreferenceMemory | None = None)
         alt = next(a for a in plan["alternatives"] if a["kind"] == choice)
         schedule, second_day = alt["schedule"], alt.get("second_day")
 
-    titles = {c["listing_id"]: _title(c) for c in state.get("candidates") or []}
-    durations = {v["listing_id"]: v["duration"] for v in state.get("visits") or []}
-    itinerary = []
-    for day, result in ((1, schedule), (2, second_day)):
-        if not result:
-            continue
-        for lid in result["order"]:
-            start = result["arrival"][lid]
-            itinerary.append(
-                {
-                    "day": day,
-                    "listing_id": lid,
-                    "title": titles.get(lid, lid),
-                    "start": minute_to_hhmm(start),
-                    "end": minute_to_hhmm(start + durations[lid]),
-                }
-            )
+    itinerary = _build_itinerary(state, schedule, second_day)
     viewing_date = state.get("constraints", {}).get("date")
     ics = to_ics(itinerary, viewing_date) if viewing_date else ""
     detail = f"產出行程表（{len(itinerary)} 站）" + ("與行事曆檔" if ics else "")
