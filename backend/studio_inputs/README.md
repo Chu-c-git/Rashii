@@ -149,9 +149,9 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 
 | 情境 | 測什麼 | 預期結果（目前程式） | 對應 issue | 離線 |
 |---|---|---|---|---|
-| `normal_two_listings_student` | 兩間資料齊全，一般學生、設籍臺北市 | 雅房第 1、套房第 2，都 `complete` | #20 FI3 | ✅ |
-| `missing_fields_questions` | 只有租金與縣市、房客資料空 | 無法排序（`finance_ranking=[]`），列出問房東／房客的問題 | #20 F2、FI3 | ✅ |
-| `commute_address_fi2` | tenant 帶 `commute_address` | 地址被忽略，通勤成本為佔位值 0 | #20 FI2、F2 | ✅ |
+| `normal_two_listings_student` | 兩間資料齊全，一般學生、設籍臺北市 | 雅房第 1、套房第 2，都 `complete` | — | ✅ |
+| `missing_fields_questions` | 只有租金與縣市、房客資料空 | 無法排序（`finance_ranking=[]`），列出問房東／房客的問題 | #20 F2 | ✅ |
+| `commute_address_fi2` | tenant 帶 `commute_address` | geocode 後算出 `commute_one_way_minutes`（離線無地圖服務時為 null＋說明）；`commute_ntd` 維持 null | #20 FI2、F2 | ✅ |
 | `negative_value_error` | 一間租金 -5000 | 不中斷，該筆進 `finance_unranked`，另一筆正常排序 | — | ✅ |
 | `duplicate_listing_id_error` | listing_id 重複 | `run_finance` 丟 ValueError | #20 F2 | ✅ |
 
@@ -169,11 +169,6 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 
 ## 已知限制
 
-- **5_finance 無法在 Studio 輸入（#20 FI3）**：`dev_graphs.py` 的 `finance_graph` 用 `RentState` 包裝，
-  `listings`／`tenant`／`assumptions` 不在 schema 中會被丟掉，貼進去只會得到空輸出。
-  情境檔仍依 `finance_node` 真正需要的格式製作；修好前的替代測法：
-  `PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --invoke --show`
-  （直接呼叫 `finance_node`，印出完整輸出）。FI3 修好後這些檔案應可直接貼進 Studio。
 - **財務輸出格式與報告不一致（#20 F2）**：`6_reporter` 情境的 `finance_result` 用報告彙整目前讀的提案格式
   （`monthly_cost.commute_ntd`、`ranking[].total_ntd`），不是 `finance_node` 實際輸出的 `finance_*` 欄位。
 - **比較案例與財務數字是手寫假資料**：`comparables`、`estimate`、`finance_result` 都是依政大／內湖周邊行情手寫，

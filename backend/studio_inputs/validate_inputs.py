@@ -8,7 +8,7 @@ schema 驗證：
   - input 的 key 必須都在該圖的 State（TypedDict）裡；值用 Pydantic TypeAdapter 驗證型別
   - 巢狀欄位用 Pydantic 模型 model_validate：listing / features / estimate / comparables /
     critic_feedback（Listing、PropertyFeatures、RentEstimate、Comparable、CriticIssue）
-  - 5_finance 依 finance_node 實際讀的 listings / tenant / assumptions 驗證（見 #20 FI3）
+  - 5_finance 依 finance_node 實際讀的 listings / tenant / assumptions 驗證
   - resume 只檢查 key 是否為該 Agent interrupt 接受的格式
   - 情境標 expect_schema_error = true 時（刻意的錯誤輸入），驗證失敗才算通過
 
@@ -146,22 +146,21 @@ def _check_dataclass(label: str, cls: type, value: Any, errors: list, warnings: 
 
 
 def validate_finance_input(data: dict) -> tuple[list[str], list[str]]:
-    """5_finance：依 finance_node 實際讀的欄位驗證，並提醒 RentState 會丟掉它們（#20 FI3）。"""
+    """5_finance：依 finance_node 實際讀的欄位驗證。"""
     errors: list[str] = []
     warnings: list[str] = []
     unknown = sorted(set(data) - set(FINANCE_KEYS))
     if unknown:
         errors.append(f"finance_node 不讀的 key：{unknown}")
-    dropped = sorted(set(data) - state_keys(RentState))
-    if dropped:
-        warnings.append(f"#20 FI3：這些 key 不在 RentState，Studio 的 5_finance 會丟掉：{dropped}")
     listings = data.get("listings") or []
     if not isinstance(listings, list):
         errors.append("listings 必須是陣列")
         listings = []
     for i, item in enumerate(listings):
         _check_dataclass(f"listings[{i}]", ListingInput, item, errors, warnings)
-    _check_dataclass("tenant", TenantProfile, data.get("tenant") or {}, errors, warnings)
+    tenant = {k: v for k, v in (data.get("tenant") or {}).items() if k != "commute_address"}
+    # commute_address 由 finance_node 轉成 commute_destination，不是 TenantProfile 欄位
+    _check_dataclass("tenant", TenantProfile, tenant, errors, warnings)
     _check_dataclass(
         "assumptions", FinanceAssumptions, data.get("assumptions") or {}, errors, warnings
     )
@@ -212,6 +211,7 @@ def _forbidden(name: str):
 def block_external_services() -> None:
     """把會連外的入口換成替身（只在本程序內有效，不改任何檔案）。"""
     import app.agents.dispatcher.node as dispatcher_node
+    import app.agents.finance.node as finance_node
     import app.agents.llm as llm
     import app.agents.market.graph as market_graph
     import app.agents.scheduler.node as scheduler_node
@@ -222,6 +222,7 @@ def block_external_services() -> None:
     market_graph.get_llm = _forbidden("Gemini（market get_llm）")
     market_graph.get_market_tools = _forbidden("MCP／Supabase（get_market_tools）")
     dispatcher_node.get_maps_client = _forbidden("Google Maps（dispatcher）")
+    finance_node.get_maps_client = lambda: None  # 無地圖服務：通勤地址不轉座標，只留說明
     dispatcher_node.get_listing_tools = _forbidden("591／MCP（dispatcher）")
     scheduler_node.get_maps_client = _forbidden("Google Maps（scheduler）")
     scheduler_node.get_rental_repository = _forbidden("Supabase（scheduler）")
@@ -239,14 +240,13 @@ def _single_node(name: str, node, state_type) -> Any:
 def run_offline(graph: str, data: dict, resume: list) -> dict:
     """離線執行一個情境，回傳最終 State（已轉成 JSON 型別）。"""
     from app.agents.critic.node import critic_node
-    from app.agents.finance.node import finance_node
+    from app.agents.finance.graph import finance_graph
     from app.agents.market.graph import build_market_graph
     from app.agents.reporter.node import reporter_node
     from app.agents.spatial.node import spatial_node
 
     if graph == "5_finance":
-        # 直接呼叫 finance_node，繞過 RentState 丟欄位的問題（#20 FI3）
-        return to_jsonable(finance_node(data))
+        return to_jsonable(finance_graph.invoke(data))
     if graph == "2_market":
         return to_jsonable(build_market_graph().invoke(data))
 

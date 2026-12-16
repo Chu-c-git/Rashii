@@ -405,3 +405,17 @@ def test_explicit_commute_destination_wins(offline_commute) -> None:
     output = finance_node(_commute_state(tenant), maps=maps)
     assert maps.calls == []
     assert isinstance(output["finance_results"][0]["commute_one_way_minutes"], int)
+
+
+def test_studio_finance_graph_keeps_inputs_and_outputs() -> None:
+    """FI3：Studio 用的 finance_graph 有自己的 State，不能丟掉 listings／tenant／assumptions。"""
+    import json
+    from pathlib import Path
+
+    from app.agents.dev_graphs import finance_graph
+
+    path = Path(__file__).parent.parent / "studio_inputs/5_finance/normal_two_listings_student.json"
+    state = json.loads(path.read_text(encoding="utf-8"))["input"]
+    output = finance_graph.invoke(state)
+    assert output["finance_ranking"]
+    assert output["finance_results"]

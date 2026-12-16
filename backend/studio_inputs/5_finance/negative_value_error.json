@@ -1,8 +1,7 @@
 {
-  "description": "錯誤：其中一間的租金填成負數（-5000）。預期：不丟例外；該物件 errors 含「monthly_rent 不可為負數」，rankable = false，列在 finance_unranked；另一間正常排序（finance_ranking 只有 1 筆）。【限制 #20 FI3】5_finance 目前用 RentState 包裝，Studio 會丟掉 listings／tenant／assumptions，貼進去只會得到空輸出；請改用 validate_inputs.py --invoke 在本機直接呼叫 finance_node（見 README）。",
+  "description": "錯誤：其中一間的租金填成負數（-5000）。預期：不丟例外；該物件 errors 含「monthly_rent 不可為負數」，rankable = false，列在 finance_unranked；另一間正常排序（finance_ranking 只有 1 筆）。",
   "graph": "5_finance",
   "issues": [
-    "#20 FI3"
   ],
   "offline_invoke": true,
   "offline_expect": {
