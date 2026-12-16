@@ -188,6 +188,14 @@ def test_find_comparables_excludes_the_listing_itself():
     ]
 
 
+def test_find_comparables_excludes_listing_given_with_r_prefix():
+    """回歸：Listing.source_id 帶 R 前綴（R123），資料庫存 123，仍須排除自己。"""
+    rows = [_comparable("123", source="rental591"), _comparable("456")]
+    repo = make_repo({("stats", "rent_comparables"): rows}, [])
+    found = repo.find_comparables(LAT, LNG, 500, 12, exclude_591_id="R123")
+    assert [r["source_id"] for r in found] == ["456"]
+
+
 def test_find_comparables_reads_every_page():
     rows = [_comparable(str(i)) for i in range(2300)]
 
