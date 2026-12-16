@@ -1,0 +1,242 @@
+/* 聊天頁右半的歷史房源地圖：class 一律 lm- 前綴 */
+.lm-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+}
+.lm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #e8ebe5;
+}
+.lm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid #d5dad2;
+  border-radius: 999px;
+  background: #fff;
+  color: #4a5651;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lm-chip:hover:not(:disabled) {
+  border-color: #355e5c;
+}
+.lm-chip.on {
+  background: #355e5c;
+  border-color: #355e5c;
+  color: #fff;
+}
+.lm-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lm-chip-n {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.lm-panel {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 目標物件標記：與六角格的暖色系區隔，用深綠＋白框 */
+.lm-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.lm-pin-label {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fff;
+  color: #26302d;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.lm-pin-dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #1f5f5b;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.lm-pin-dot svg {
+  transform: rotate(45deg);
+}
+
+.lm-hint,
+.lm-note {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #4a5651;
+  font-size: 13px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+.lm-hint {
+  position: absolute;
+  z-index: 3; /* 高於 deck.gl 畫布 */
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 80px);
+  text-align: center;
+  pointer-events: none;
+}
+.lm-status {
+  position: absolute;
+  z-index: 3; /* 高於 deck.gl 畫布 */
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 70px);
+}
+.lm-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lm-note.err {
+  color: #9a3412;
+}
+.lm-retry {
+  padding: 1px 10px;
+  border: 1px solid #9a3412;
+  border-radius: 999px;
+  background: #fff;
+  color: #9a3412;
+  font: inherit;
+  cursor: pointer;
+}
+.lm-spin {
+  animation: lm-rotate 1s linear infinite;
+}
+@keyframes lm-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lm-spin {
+    animation: none;
+  }
+}
+.lm-jump {
+  position: absolute;
+  z-index: 3; /* 高於 deck.gl 畫布 */
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #1f5f5b;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
+.lm-legend {
+  position: absolute;
+  z-index: 3; /* 高於 deck.gl 畫布 */
+  left: 10px;
+  bottom: 34px;
+  width: 170px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  font-size: 12px;
+  color: #4a5651;
+  pointer-events: none;
+}
+.lm-legend-bar {
+  height: 8px;
+  margin: 4px 0 2px;
+  border-radius: 4px;
+}
+.lm-legend-scale {
+  display: flex;
+  justify-content: space-between;
+}
+
+.lm-tip {
+  position: absolute;
+  z-index: 5;
+  width: 250px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff;
+  color: #26302d;
+  font-size: 12.5px;
+  line-height: 1.4;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.lm-tip-head {
+  padding-bottom: 5px;
+  border-bottom: 1px solid #e8ebe5;
+  font-weight: 700;
+}
+.lm-tip-list {
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lm-tip-list li + li {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed #e8ebe5;
+}
+.lm-tip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lm-tip-date,
+.lm-tip-meta {
+  color: #7c8580;
+  white-space: nowrap;
+}
+.lm-kind {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.lm-kind.ask {
+  background: #fdecc8;
+  color: #8a5a00;
+}
+.lm-kind.deal {
+  background: #d6ecea;
+  color: #1f5f5b;
+}
+.lm-tip-more {
+  margin-top: 5px;
+  color: #7c8580;
+}
