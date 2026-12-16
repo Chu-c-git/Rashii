@@ -64,7 +64,7 @@ export type InterruptPayload =
       /** 報告彙整：有可補齊的缺口 */
       type: "fill_gaps";
       questions: string[];
-      gaps: { field: string; agent: string; question: string }[];
+      gaps: { field: string; agent: string; question: string; key?: string }[];
       resume_format?: Record<string, string>;
     }
   | {

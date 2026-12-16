@@ -1,6 +1,7 @@
 import pytest
 
 from app.agents.reporter.checks import (
+    check_commute,
     check_data_conflicts,
     check_dropped_cheapest,
     check_estimate,
@@ -89,58 +90,97 @@ def _finance(minutes=None, net_total=19840, **monthly):
     }
 
 
+def _blocked(missing, errors=None, minutes=25):
+    """總額算不出來的財務輸出；missing 是 finance_results[0].missing_info。"""
+    result = _finance(minutes=minutes, net_total=None)
+    result["finance_results"][0]["missing_info"] = missing
+    result["finance_results"][0]["errors"] = errors or []
+    return result
+
+
 @pytest.mark.parametrize("finance_result", [None, {}, {"monthly_cost": None}, {"monthly_cost": {}}])
 def test_finance_empty_is_not_passed_and_pending_without_question(finance_result):
     result = check_finance(finance_result, {"commute_address": "信義區"})
     assert not result["passed"]
     assert result["pending"] == "每月真實成本尚未試算"
     assert "gap" not in result
-    # 沒有使用者資料時也不問通勤地址（問了也用不到）
-    assert "gap" not in check_finance(finance_result, None)
+    # 沒有成本資料時也不問通勤地址（問了也用不到）
+    assert check_commute(finance_result, None) is None
 
 
-def test_finance_net_total_missing_is_not_called_done():
-    result = check_finance(_finance(minutes=25, net_total=None), None)
-    assert not result["passed"]
-    assert "已試算" not in result["note"]
-    assert "總額不完整" in result["pending"] and "缺漏" in result["pending"]
-    assert "gap" not in result
-
-
-def test_finance_no_minutes_and_no_address_asks_commute_time():
+def test_finance_total_ok_passes():
     result = check_finance(_finance(), None)
-    assert not result["passed"]
-    assert result["gap"]["agent"] == "finance"
+    assert result["passed"] and "gap" not in result and "pending" not in result
+
+
+def test_finance_only_mgmt_fee_missing_asks_for_it_without_pending():
+    result = check_finance(_blocked(["subsidy.x", "cost.mgmt_fee_monthly"]), None)
+    assert not result["passed"] and "pending" not in result
+    gap = result["gap"]
+    assert (gap["agent"], gap["field"], gap["key"]) == (
+        "finance",
+        "user_profile",
+        "mgmt_fee_monthly",
+    )
+    assert "管理費" in gap["question"] and "0" in gap["question"]
+
+
+def test_finance_mgmt_fee_supplied_but_still_blocked_is_pending_not_gap():
+    result = check_finance(_blocked(["cost.mgmt_fee_monthly"]), {"mgmt_fee_monthly": 0})
+    assert "gap" not in result and "管理費" in result["pending"]
+
+
+def test_finance_other_blockers_are_named_in_pending():
+    result = check_finance(
+        _blocked(["cost.mgmt_fee_monthly", "cost.monthly_water_bill", "subsidy.status"]), None
+    )
+    assert "gap" not in result
+    assert "管理費" in result["pending"] and "水費" in result["pending"]
+    assert "補貼" not in result["pending"] and "電費" not in result["pending"]
+
+
+def test_finance_errors_say_calculation_failed():
+    result = check_finance(_blocked(["cost.mgmt_fee_monthly"], errors=["rent: 不可為負"]), None)
+    assert "gap" not in result and "計算失敗" in result["pending"]
+
+
+def test_finance_without_missing_info_gives_generic_pending_without_subsidy():
+    result = check_finance(_finance(net_total=None), None)
+    assert "gap" not in result and "補貼" not in result["pending"]
+    assert not result["passed"] and "已試算" not in result["note"]
+
+
+def test_commute_no_minutes_and_no_address_asks_commute_time():
+    result = check_commute(_finance(), None)
+    assert not result["passed"] and result["check"] == "通勤時間"
+    assert result["gap"]["agent"] == "finance" and result["gap"]["key"] == "commute_address"
     assert "通勤時間" in result["gap"]["question"] and "成本" not in result["gap"]["question"]
     assert "pending" not in result
 
 
-def test_finance_address_given_but_minutes_unresolved_is_pending_not_gap():
-    result = check_finance(_finance(), {"commute_address": "不存在的地址"})
+def test_commute_address_given_but_minutes_unresolved_is_pending_not_gap():
+    result = check_commute(_finance(), {"commute_address": "不存在的地址"})
     assert not result["passed"]
     assert "gap" not in result
     assert "無法解析" in result["pending"]
 
 
-def test_finance_commute_minutes_known_passes_and_mentions_minutes():
-    result = check_finance(_finance(minutes=25), None)
+def test_commute_minutes_known_passes_and_mentions_minutes():
+    result = check_commute(_finance(minutes=25), None)
     assert result["passed"]
     assert "25 分鐘" in result["note"]
     assert "pending" not in result and "gap" not in result
 
 
-def test_finance_commute_ntd_is_no_longer_used():
+def test_commute_ntd_is_no_longer_used():
     """通勤只算時間，commute_ntd 有值也不代表通勤已算。"""
-    result = check_finance(_finance(commute_ntd=600), None)
-    assert "gap" in result
-
-
-def test_finance_can_carry_pending_and_gap_together():
-    result = check_finance(_finance(net_total=None), None)
-    assert "pending" in result and "gap" in result
+    assert "gap" in check_commute(_finance(commute_ntd=600), None)
 
 
 @pytest.mark.parametrize("results", [None, [], [None], "x", [{"commute_one_way_minutes": True}]])
-def test_finance_malformed_results_do_not_crash(results):
-    result = check_finance({"monthly_cost": {"net_total_ntd": 1}, "finance_results": results}, None)
-    assert "gap" in result
+def test_malformed_finance_results_do_not_crash(results):
+    finance = {"monthly_cost": {"net_total_ntd": 1}, "finance_results": results}
+    assert "gap" in check_commute(finance, None)
+    assert check_finance(finance, None)["passed"]
+    blocked = {"monthly_cost": {"net_total_ntd": None}, "finance_results": results}
+    assert not check_finance(blocked, None)["passed"]

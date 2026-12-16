@@ -4,7 +4,7 @@
   - passed：是否通過
   - note：給人看的說明
   - pending：無法自動補齊、要列入「待確認清單」的項目
-  - gap：可以請使用者補資料後，退回對應 Agent 重跑的缺口 {agent, field, question}
+  - gap：可以請使用者補資料後，退回對應 Agent 重跑的缺口 {agent, field, question, key?}
 
 只讀各 Agent 的輸出，不改寫它們的欄位。
 """
@@ -22,6 +22,7 @@ class Gap(TypedDict):
     agent: GapAgent
     field: Literal["photos", "user_profile"]  # 使用者回答後寫入的輸入欄位
     question: str
+    key: NotRequired[str]  # user_profile 缺口要補的欄位名（如 commute_address、mgmt_fee_monthly）
 
 
 class CheckResult(TypedDict):
@@ -159,44 +160,104 @@ def _commute_minutes(finance_result: dict) -> int | None:
     return minutes if isinstance(minutes, int) and not isinstance(minutes, bool) else None
 
 
-def check_finance(finance_result: dict | None, user_profile: dict | None) -> CheckResult:
-    """財務精算是否產出完整的每月成本，以及通勤時間是否因缺通勤地點而空白。
+# 總額必要項目（total_cost.missing_info，前綴 cost.）→ 中文名稱
+COST_ITEM_NAMES = {
+    "rent_monthly": "租金",
+    "mgmt_fee_monthly": "管理費",
+    "monthly_electricity_bill": "電費",
+    "monthly_water_bill": "水費",
+    "monthly_gas_bill": "瓦斯費",
+}
 
-    通勤只算時間（不折算成本），所以不看 monthly_cost.commute_ntd，改看 commute_one_way_minutes。
+
+def _first_finance_result(finance_result: dict) -> dict:
+    results = finance_result.get("finance_results")
+    first = results[0] if isinstance(results, list) and results else None
+    return first if isinstance(first, dict) else {}
+
+
+def _cost_blockers(finance_result: dict) -> list[str] | None:
+    """擋住總額的項目（total_cost 的名稱）；沒有 missing_info 欄位（舊版替身）回傳 None。
+
+    subsidy.／commute. 等前綴的缺漏不擋總額（補貼未知視為 0），不列入。
     """
+    missing = _first_finance_result(finance_result).get("missing_info")
+    if not isinstance(missing, list):
+        return None
+    return [
+        m.removeprefix("cost.") for m in missing if isinstance(m, str) and m.startswith("cost.")
+    ]
+
+
+def _total_incomplete(
+    finance_result: dict, user_profile: dict | None
+) -> tuple[str | None, dict | None]:
+    """淨總額算不出來時，回傳 (待確認說明, 可補問的缺口)。"""
+    blockers = _cost_blockers(finance_result)
+    errors = _first_finance_result(finance_result).get("errors")
+    if blockers == ["mgmt_fee_monthly"] and not errors:
+        if (user_profile or {}).get("mgmt_fee_monthly") is None:
+            return None, {
+                "agent": "finance",
+                "field": "user_profile",
+                "key": "mgmt_fee_monthly",
+                "question": "請提供每月管理費（元/月，沒有管理費請填 0），以計算每月總成本",
+            }
+    if errors:
+        return "每月真實成本無法算出總額：部分資料不合理，計算失敗", None
+    if blockers:
+        names = "、".join(COST_ITEM_NAMES.get(b, b) for b in blockers)
+        return f"每月真實成本無法算出總額：缺少{names}", None
+    return "每月真實成本無法算出總額：部分必要資訊缺漏", None
+
+
+def check_finance(finance_result: dict | None, user_profile: dict | None) -> CheckResult:
+    """財務精算是否產出完整的每月成本（總額）。通勤時間另見 check_commute。"""
     name = "每月真實成本"
     monthly = (finance_result or {}).get("monthly_cost")
     if not monthly or not isinstance(monthly, dict):
-        # 沒有任何成本資料：問通勤地點也沒有用，只列入待確認
+        # 沒有任何成本資料：問補充資料也沒有用，只列入待確認
         note = "財務精算沒有產出結果" if finance_result is None else "財務精算結果是空的"
         return {"check": name, "passed": False, "note": note, "pending": "每月真實成本尚未試算"}
+    if monthly.get("net_total_ntd") is not None:
+        return {"check": name, "passed": True, "note": "每月真實成本已試算"}
 
-    notes, pending = [], []
-    result: CheckResult = {"check": name, "passed": True, "note": ""}
-    if monthly.get("net_total_ntd") is None:
-        notes.append("淨每月成本總額不完整")
-        pending.append(
-            "每月真實成本的總額不完整：部分資訊缺漏（例如補貼身分或管理費未知），尚無法算出總額"
-        )
+    pending, gap = _total_incomplete(finance_result or {}, user_profile)
+    result: CheckResult = {"check": name, "passed": False, "note": "淨每月成本總額不完整"}
+    if pending:
+        result["pending"] = pending
+    if gap:
+        result["gap"] = gap  # 沒回答的缺口會由節點列入待確認，這裡不再重複寫 pending
+    return result
 
+
+def check_commute(finance_result: dict | None, user_profile: dict | None) -> CheckResult | None:
+    """通勤時間是否因缺通勤地點而空白；沒有成本資料時不問（回傳 None）。
+
+    通勤只算時間（不折算成本），所以不看 monthly_cost.commute_ntd，改看 commute_one_way_minutes。
+    """
+    name = "通勤時間"
+    monthly = (finance_result or {}).get("monthly_cost")
+    if not monthly or not isinstance(monthly, dict):
+        return None
     minutes = _commute_minutes(finance_result or {})
     if minutes is not None:
-        notes.append(f"通勤單程約 {minutes} 分鐘")
-    elif not (user_profile or {}).get("commute_address"):
-        notes.append("缺通勤地點，通勤時間未計入")
-        result["gap"] = {
-            "agent": "finance",
-            "field": "user_profile",
-            "question": "請提供通勤地點（例如公司地址），以計算通勤時間",
+        return {"check": name, "passed": True, "note": f"通勤單程約 {minutes} 分鐘"}
+    if not (user_profile or {}).get("commute_address"):
+        return {
+            "check": name,
+            "passed": False,
+            "note": "缺通勤地點，通勤時間未計入",
+            "gap": {
+                "agent": "finance",
+                "field": "user_profile",
+                "key": "commute_address",
+                "question": "請提供通勤地點（例如公司地址），以計算通勤時間",
+            },
         }
-    else:
-        notes.append("通勤地點無法解析，通勤時間未計入")
-        pending.append("通勤地點無法解析，通勤時間未計入")
-
-    if pending:
-        result["pending"] = "；".join(pending)
-    result["passed"] = not pending and "gap" not in result
-    result["note"] = (
-        "；".join(notes) if not result["passed"] else "；".join(["每月真實成本已試算", *notes])
-    )
-    return result
+    return {
+        "check": name,
+        "passed": False,
+        "note": "通勤地點無法解析，通勤時間未計入",
+        "pending": "通勤地點無法解析，通勤時間未計入",
+    }

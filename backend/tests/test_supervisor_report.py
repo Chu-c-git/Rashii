@@ -66,3 +66,73 @@ def test_existing_photo_resume_does_not_rerun_estimate():
     result = g.invoke(Command(resume={"photos": [PHOTO]}), config)
     assert e == [1] and len(f) == 1
     assert result["rerun_requests"] == []
+
+
+def _finance_needing_fee(calls, commute_known=True):
+    """管理費（user_profile.mgmt_fee_monthly）有值才算得出總額的財務替身。"""
+
+    def run(state) -> dict:
+        calls.append(1)
+        profile = state.get("user_profile") or {}
+        fee = profile.get("mgmt_fee_monthly")
+        first = {
+            "commute_one_way_minutes": 25
+            if commute_known or profile.get("commute_address")
+            else None,
+            "missing_info": [] if fee is not None else ["cost.mgmt_fee_monthly"],
+            "errors": [],
+        }
+        return {
+            "monthly_cost": {"net_total_ntd": None if fee is None else 19840 + fee},
+            "finance_results": [first],
+        }
+
+    return run
+
+
+def _fee_graph(finance_calls, **kw):
+    return build_supervisor_graph(
+        checkpointer=InMemorySaver(),
+        estimate=stub_estimate([]),
+        finance=_finance_needing_fee(finance_calls, **kw),
+        scheduler=stub_scheduler([]),
+    )
+
+
+def test_zero_mgmt_fee_answer_reruns_finance_and_completes_total():
+    f = []
+    g = _fee_graph(f)
+    config = {"configurable": {"thread_id": "fee-zero"}}
+    first = g.invoke(BASE_INPUT, config)
+    gaps = first["__interrupt__"][0].value["gaps"]
+    assert [x.get("key") for x in gaps] == ["mgmt_fee_monthly"]
+
+    result = g.invoke(Command(resume={"user_profile": {"mgmt_fee_monthly": 0}}), config)
+    assert len(f) == 2 and result["rerun_count"] == 1
+    assert result["report"]["monthly_cost"]["net_total_ntd"] == 19840
+    assert not result["pending_confirmations"]
+    assert "__interrupt__" not in result
+
+
+def test_commute_and_mgmt_fee_asked_in_one_interrupt_and_one_rerun():
+    f = []
+    g = _fee_graph(f, commute_known=False)
+    config = {"configurable": {"thread_id": "fee-and-commute"}}
+    first = g.invoke(BASE_INPUT, config)
+    keys = [x["key"] for x in first["__interrupt__"][0].value["gaps"]]
+    assert sorted(keys) == ["commute_address", "mgmt_fee_monthly"]
+
+    answer = {"user_profile": {"commute_address": "信義區", "mgmt_fee_monthly": 0}}
+    result = g.invoke(Command(resume=answer), config)
+    assert len(f) == 2 and "__interrupt__" not in result
+    assert result["report"]["monthly_cost"]["net_total_ntd"] == 19840
+
+
+def test_skip_mgmt_fee_question_goes_to_pending():
+    f = []
+    g = _fee_graph(f)
+    config = {"configurable": {"thread_id": "fee-skip"}}
+    g.invoke(BASE_INPUT, config)
+    result = g.invoke(Command(resume={"skip": True}), config)
+    assert len(f) == 1
+    assert any("管理費" in p for p in result["pending_confirmations"])

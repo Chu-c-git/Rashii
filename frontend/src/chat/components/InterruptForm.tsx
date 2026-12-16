@@ -70,13 +70,32 @@ function FillGaps({ payload, onResolve, disabled }: InterruptFormProps) {
   const p = payload as Payload<"fill_gaps">;
   const [photos, setPhotos] = useState<PhotoDataUrl[]>([]);
   const [commute, setCommute] = useState("");
+  const [mgmtFee, setMgmtFee] = useState("");
+
+  const gaps = p.gaps ?? [];
+  const askPhotos = gaps.some((g) => g.field === "photos");
+  // user_profile 缺口沒帶 key（舊後端）時，沿用原本的通勤地址欄位
+  const askCommute = gaps.some(
+    (g) => g.field === "user_profile" && (g.key === undefined || g.key === "commute_address"),
+  );
+  const askMgmtFee = gaps.some((g) => g.field === "user_profile" && g.key === "mgmt_fee_monthly");
+  const fee = mgmtFee.trim() === "" ? null : Number(mgmtFee);
+  const feeValid = fee !== null && Number.isFinite(fee) && fee >= 0;
 
   function submit() {
     const answer: Record<string, unknown> = {};
-    if (photos.length) answer.photos = photos;
-    if (commute.trim()) answer.user_profile = { commute_address: commute.trim() };
+    if (askPhotos && photos.length) answer.photos = photos;
+    const profile: Record<string, unknown> = {};
+    if (askCommute && commute.trim()) profile.commute_address = commute.trim();
+    if (askMgmtFee && feeValid) profile.mgmt_fee_monthly = fee;
+    if (Object.keys(profile).length) answer.user_profile = profile;
     onResolve(answer);
   }
+
+  const canSubmit =
+    (askPhotos && photos.length > 0) ||
+    (askCommute && commute.trim() !== "") ||
+    (askMgmtFee && feeValid);
 
   return (
     <>
@@ -85,18 +104,33 @@ function FillGaps({ payload, onResolve, disabled }: InterruptFormProps) {
           <li key={q}>{q}</li>
         ))}
       </ul>
-      <Field label="補充照片">
-        <ImageUpload photos={photos} onChange={setPhotos} disabled={disabled} />
-      </Field>
-      <Field label="通勤地址（選填）">
-        <input className="rc-input" value={commute} onChange={(e) => setCommute(e.target.value)} />
-      </Field>
+      {askPhotos && (
+        <Field label="補充照片">
+          <ImageUpload photos={photos} onChange={setPhotos} disabled={disabled} />
+        </Field>
+      )}
+      {askCommute && (
+        <Field label="通勤地址（選填）">
+          <input
+            className="rc-input"
+            value={commute}
+            onChange={(e) => setCommute(e.target.value)}
+          />
+        </Field>
+      )}
+      {askMgmtFee && (
+        <Field label="管理費（元/月，沒有請填 0）">
+          <input
+            className="rc-input"
+            type="number"
+            min={0}
+            value={mgmtFee}
+            onChange={(e) => setMgmtFee(e.target.value)}
+          />
+        </Field>
+      )}
       <div className="rc-actions">
-        <button
-          className="rc-btn"
-          disabled={disabled || (!photos.length && !commute.trim())}
-          onClick={submit}
-        >
+        <button className="rc-btn" disabled={disabled || !canSubmit} onClick={submit}>
           送出補充
         </button>
         <button

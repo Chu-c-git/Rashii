@@ -18,6 +18,7 @@ from langgraph.types import interrupt
 from app.agents.critic.node import MAX_REVISIONS
 from app.agents.reporter.checks import (
     CheckResult,
+    check_commute,
     check_data_conflicts,
     check_dropped_cheapest,
     check_estimate,
@@ -44,6 +45,9 @@ def run_checks(state: SupervisorState) -> list[CheckResult]:
         ),
         check_finance(finance, state.get("user_profile")),
     ]
+    commute = check_commute(finance, state.get("user_profile"))
+    if commute:
+        checks.append(commute)
     if "scheduler" in (state.get("task_plan") or []):
         checks.append(
             check_dropped_cheapest(
@@ -60,6 +64,11 @@ def _normalize(value):
     if isinstance(value, str):
         value = value.strip()
     return None if value in (None, "", [], {}) else value
+
+
+def _valid_fee(value) -> bool:
+    """管理費（元/月）要是 >= 0 的數字；0 是有效答案（沒有管理費）。"""
+    return isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
 
 
 def apply_answer(state: SupervisorState, gaps: list[dict], answer: dict) -> dict:
@@ -87,7 +96,9 @@ def apply_answer(state: SupervisorState, gaps: list[dict], answer: dict) -> dict
         changed = {
             k: _normalize(v)
             for k, v in answer["user_profile"].items()
-            if _normalize(v) is not None and _normalize(v) != _normalize(profile.get(k))
+            if _normalize(v) is not None
+            and _normalize(v) != _normalize(profile.get(k))
+            and (k != "mgmt_fee_monthly" or _valid_fee(v))
         }
         if changed:
             updates["user_profile"] = {**profile, **changed}
@@ -152,11 +163,26 @@ def reporter_node(state: SupervisorState) -> dict:
                 "type": "fill_gaps",
                 "questions": [g["question"] for g in gaps],
                 "gaps": gaps,
-                "resume_format": {"photos": "追加的照片", "user_profile": "例：commute_address"},
+                "resume_format": {
+                    "photos": "追加的照片",
+                    "user_profile": "例：commute_address、mgmt_fee_monthly（元/月，0 代表沒有）",
+                },
             }
         )
         updates = apply_answer(state, gaps, answer)
-        answered = [g for g in gaps if g["field"] in updates]
+        old_profile = state.get("user_profile") or {}
+        new_profile = updates.get("user_profile") or {}
+        answered = [
+            g
+            for g in gaps
+            if g["field"] in updates
+            # 有指定 key 的缺口，只有那個欄位真的變了才算回答
+            and (
+                g["field"] != "user_profile"
+                or "key" not in g
+                or new_profile.get(g["key"]) != old_profile.get(g["key"])
+            )
+        ]
         if answered:
             agents = list(dict.fromkeys(g["agent"] for g in answered))
             return {

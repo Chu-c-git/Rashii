@@ -164,6 +164,7 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 | `empty_finance_r2` | `finance_result={}` 但有通勤地點 | 「每月真實成本」不通過，不問通勤地址，列入待確認「每月真實成本尚未試算」 | #22 R2、#20 F2 | ✅ |
 | `gaps_skip_r3` | 補照請求＋缺通勤地點，resume `{"skip": true}` | 不退回，兩題列入待確認 | #22 R3、R2 | ✅ |
 | `gaps_answer_commute` | 同上，resume 只補通勤地點 | `rerun_requests=[finance]`、`rerun_count=1`，不產生 report | #20 FI2、#22 R2 | ✅ |
+| `gaps_answer_mgmt_fee` | 總額只差管理費（補貼未知不擋），resume 管理費 0 | 只問管理費一題；`user_profile.mgmt_fee_monthly=0`、`rerun_requests=[finance]`、`rerun_count=1` | #22 | ✅ |
 
 單節點的 `6_reporter` 只會輸出 `rerun_requests`，不會真的退回其他 Agent；要看退回重跑請用完整主圖 `rashii`。
 

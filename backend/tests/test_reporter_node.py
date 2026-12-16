@@ -120,3 +120,18 @@ def test_apply_answer_profile_new_value_merges_with_existing():
 def test_apply_answer_ignores_fields_that_were_not_asked():
     assert apply_answer({}, PROFILE_GAP, {"photos": ["new"]}) == {}
     assert apply_answer({}, PHOTO_GAP, {"user_profile": {"commute_address": "x"}}) == {}
+
+
+def test_apply_answer_accepts_zero_mgmt_fee():
+    """0 元管理費是真實答案，不能當成空白。"""
+    updates = apply_answer({}, PROFILE_GAP, {"user_profile": {"mgmt_fee_monthly": 0}})
+    assert updates == {"user_profile": {"mgmt_fee_monthly": 0}}
+    state = {"user_profile": {"mgmt_fee_monthly": 500}}
+    assert apply_answer(state, PROFILE_GAP, {"user_profile": {"mgmt_fee_monthly": 0}}) == {
+        "user_profile": {"mgmt_fee_monthly": 0}
+    }
+
+
+@pytest.mark.parametrize("fee", [-1, "abc", True, None, ""])
+def test_apply_answer_rejects_invalid_mgmt_fee(fee):
+    assert apply_answer({}, PROFILE_GAP, {"user_profile": {"mgmt_fee_monthly": fee}}) == {}
