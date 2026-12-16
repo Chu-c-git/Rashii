@@ -2,7 +2,9 @@
 
 import json
 import logging
+import time
 
+from langchain_core.callbacks import get_usage_metadata_callback
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.llm import get_llm
@@ -197,17 +199,39 @@ def _analyze_state(state: RentState) -> PropertyFeatures:
 
 
 def analyze_photos(content: list[dict]) -> PropertyFeatures | str:
-    """呼叫 Gemini；成功回傳特徵，失敗回傳給使用者看的失敗原因，不丟例外。"""
+    """呼叫 Gemini；成功回傳特徵，失敗回傳給使用者看的失敗原因，不丟例外。
+
+    每次呼叫都記錄照片張數、耗時與 token 用量（只記數字，不記照片內容）。
+    """
     messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=content)]
     llm = get_llm(temperature=0).with_structured_output(PropertyFeatures)
-    try:
-        features = llm.invoke(messages)
-    except Exception as e:  # 逾時、429、結構化輸出解析失敗的例外型別各不相同，一律降級
-        logger.warning("空間鑑識呼叫 Gemini 失敗", exc_info=True)
-        return _failure_reason(e)
+    photo_count = sum(1 for part in content if part["type"] == "image_url")
+    started = time.perf_counter()
+    with get_usage_metadata_callback() as usage:  # 不改 invoke 的呼叫方式，token 由 callback 收集
+        try:
+            features = llm.invoke(messages)
+        except Exception as e:  # 逾時、429、結構化輸出解析失敗的例外型別各不相同，一律降級
+            _log_call("失敗", photo_count, started, usage.usage_metadata)
+            logger.warning("空間鑑識呼叫 Gemini 失敗", exc_info=True)
+            return _failure_reason(e)
+    _log_call("完成", photo_count, started, usage.usage_metadata)
     if features is None:  # 模型沒有照結構化格式回答
         return "Gemini 沒有回傳可用的結果"
     return features
+
+
+def _log_call(status: str, photo_count: int, started: float, usage: dict):
+    """寫一行 INFO：照片張數、秒數、token；取不到 token（例如呼叫失敗）就省略。"""
+    input_tokens = sum(u.get("input_tokens", 0) for u in usage.values())
+    output_tokens = sum(u.get("output_tokens", 0) for u in usage.values())
+    tokens = f"，input {input_tokens} / output {output_tokens} tokens" if usage else ""
+    logger.info(
+        "空間鑑識 Gemini 呼叫%s：%d 張照片，%.1f 秒%s",
+        status,
+        photo_count,
+        time.perf_counter() - started,
+        tokens,
+    )
 
 
 def _failure_reason(error: Exception) -> str:

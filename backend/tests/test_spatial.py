@@ -1,5 +1,9 @@
+import logging
+
 import pytest
-from langchain_core.messages import SystemMessage
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app.agents.llm import get_llm
 from app.agents.reporter.checks import check_photo_requests
@@ -316,3 +320,45 @@ def test_listing_warning_not_duplicated_on_recheck(monkeypatch):
     )
     assert features.area_ping.value == 6.0  # 被點名重看也不會蓋掉刊登值
     assert features.warnings.count("採用刊登資料：坪數") == 1
+
+
+# --- S4：記錄 Gemini 耗時與 token ---
+
+
+def test_logs_photo_count_seconds_and_tokens(monkeypatch, caplog):
+    class UsageChat(GenericFakeChatModel):
+        """用真正的 chat model 觸發 callback，確認 token 會被收集。"""
+
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            message = AIMessage(
+                content="",
+                response_metadata={"model_name": "fake"},
+                usage_metadata={"input_tokens": 1200, "output_tokens": 80, "total_tokens": 1280},
+            )
+            return ChatResult(generations=[ChatGeneration(message=message)])
+
+    class ChatBackedLLM(FakeLLM):
+        def invoke(self, messages):
+            UsageChat(messages=iter([])).invoke("hi")
+            return self.result
+
+    monkeypatch.setattr(
+        "app.agents.spatial.node.get_llm", lambda *a, **k: ChatBackedLLM(PropertyFeatures())
+    )
+    with caplog.at_level(logging.INFO, logger="app.agents.spatial.node"):
+        spatial_node({"photos": PHOTOS})
+    line = next(r.getMessage() for r in caplog.records if "Gemini 呼叫完成" in r.getMessage())
+    assert "2 張照片" in line and "input 1200 / output 80 tokens" in line and "秒" in line
+    assert "base64" not in caplog.text  # 不記照片內容
+
+
+def test_logs_duration_when_call_fails(monkeypatch, caplog):
+    class BrokenLLM(FakeLLM):
+        def invoke(self, messages):
+            raise TimeoutError("timed out")
+
+    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda *a, **k: BrokenLLM(None))
+    with caplog.at_level(logging.INFO, logger="app.agents.spatial.node"):
+        spatial_node({"photos": PHOTOS})
+    line = next(r.getMessage() for r in caplog.records if "Gemini 呼叫失敗：" in r.getMessage())
+    assert "2 張照片" in line and "秒" in line and "tokens" not in line
