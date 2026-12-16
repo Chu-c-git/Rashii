@@ -30,13 +30,7 @@ const LIVE_HIGHLIGHTS = [
   },
 ];
 
-export default function LandingView({
-  onStart,
-  onAbout,
-}: {
-  onStart: () => void;
-  onAbout: () => void;
-}) {
+export default function LandingView({ onStart }: { onStart: () => void }) {
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
@@ -76,9 +70,6 @@ export default function LandingView({
           <div className="landing-actions">
             <button className="start-button" onClick={onStart}>
               GET STARTED <ArrowRight size={17} />
-            </button>
-            <button className="learn-button" onClick={onAbout}>
-              了解 Rashii <span>↘</span>
             </button>
           </div>
           <div className="landing-trust">
