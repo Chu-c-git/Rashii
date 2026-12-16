@@ -7,6 +7,7 @@ import pytest
 
 from app.tools.listing_extractor import (
     ListingFetchError,
+    _parse_mgmt_fee,
     download_photos,
     extract_591,
     fetch_591_listing,
@@ -273,3 +274,24 @@ def test_room_type_not_taken_from_elsewhere_on_page():
         .replace("</body>", "<nav>整層住家|獨立套房</nav></body>")
     )
     assert parse_591_html(page, "22413225").listing.room_type is None
+
+
+@pytest.mark.parametrize(
+    ("fragment", "expected"),
+    [
+        ("|管理費|無|仲介: 黃小姐|", 0),
+        ("|管理費|2,477元/月|仲介: 黃小姐|", 2477),
+        ("|租金含|管理費|仲介: 高先生|", 0),
+        ("|租金含|水費、管理費|仲介: 高先生|", 0),
+        ("|管理費|511元/月|租金含|水費、網路|", 511),
+        ("|租金含|水費、網路|另有額外費用300元|", None),
+        ("|管理費|仲介: 高先生|", None),
+        ("", None),
+    ],
+)
+def test_parse_mgmt_fee_variants(fragment, expected):
+    assert _parse_mgmt_fee(fragment) == expected
+
+
+def test_mgmt_fee_from_fixture_is_zero():
+    assert parse_591_html(load_html(), "22413225").mgmt_fee_monthly == 0  # 固定樣本：管理費 無

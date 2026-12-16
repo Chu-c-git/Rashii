@@ -13,6 +13,7 @@ _UNIT_PATTERN = re.compile(
 )
 _UNITS = (10000, 1000, 100, 10)
 _CHINESE_DIGITS = str.maketrans("〇零一二兩三四五六七八九万", "001223456789萬")
+_NO_FEE = {"0", "0元", "0元/月", "無", "沒有", "免", "免管理費", "無管理費", "沒有管理費"}
 _NEGOTIABLE = {"面議", "價格面議", "租金面議", "面洽", "電洽", "洽談"}
 
 
@@ -29,6 +30,17 @@ def parse_rent_ntd(value: object) -> int | None:
     else:
         amount = _parse_units(text)
     return int(amount) if amount is not None and amount > 0 and amount == int(amount) else None
+
+
+def parse_fee_ntd(value: object) -> int | None:
+    """把費用（例如管理費）轉成非負整數（元/月）；0、無、沒有、免 都是 0；看不懂回傳 None。"""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    if isinstance(value, str) and _normalize(value) in _NO_FEE:
+        return 0
+    if isinstance(value, int | float) and value == 0:
+        return 0
+    return parse_rent_ntd(value)
 
 
 def is_negotiable(value: object) -> bool:

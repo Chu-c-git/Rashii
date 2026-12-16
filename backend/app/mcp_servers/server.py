@@ -195,9 +195,10 @@ def query_nearby_areas(
 
 @mcp.tool()
 def extract_591_listing(url: str) -> dict:
-    """擷取單一 591 租屋刊登頁（租金、地址、坪數、租金含項目、仲介服務費、照片網址）。
+    """擷取單一 591 租屋刊登頁（租金、地址、坪數、租金含項目、仲介服務費、管理費、照片網址）。
 
-    回傳 {listing, conflicts, photo_urls}：conflicts 是刊登欄位彼此矛盾之處；
+    回傳 {listing, conflicts, photo_urls, mgmt_fee_monthly}：conflicts 是刊登欄位彼此矛盾之處；
+    mgmt_fee_monthly 是管理費（元/月，0 = 無或已含在租金，None = 刊登未載明）；
     photo_urls 只給網址不給圖片內容（base64 太大），由呼叫端自行下載。
     """
     try:
@@ -208,6 +209,7 @@ def extract_591_listing(url: str) -> dict:
         "listing": parsed.listing.model_dump(),
         "conflicts": parsed.conflicts,
         "photo_urls": parsed.photo_urls,
+        "mgmt_fee_monthly": parsed.mgmt_fee_monthly,
     }
 
 

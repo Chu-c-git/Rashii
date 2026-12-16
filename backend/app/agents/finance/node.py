@@ -22,7 +22,10 @@ TODO(練習 6 之後)：
 - 決定是否把 finance_* 欄位正式放進 state.py（需全組討論）
 """
 
+import re
+
 from app.agents.finance.pipeline import run_finance
+from app.tools.input_parsing import parse_fee_ntd
 from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
 
 
@@ -36,6 +39,36 @@ def _value(data: object, *names: str, default=None):
             if value is not None:
                 return value
     return default
+
+
+def _city_from_address(address: object) -> str | None:
+    """地址開頭到第一個「市」或「縣」為止（例如「台北市」）；沒有就回 None，不猜。"""
+    if not isinstance(address, str):
+        return None
+    match = re.match(r"\s*(.{1,3}?[市縣])", address)
+    return match.group(1) if match else None
+
+
+def _fill_from_profile(result: dict, profile: dict) -> None:
+    """物件本身沒有的欄位，用 user_profile 補上（看不懂的值維持缺漏）。"""
+    if result.get("mgmt_fee_monthly") is None:
+        fee = parse_fee_ntd(profile.get("mgmt_fee_monthly"))
+        if fee is not None:
+            result["mgmt_fee_monthly"] = fee
+    kwh = profile.get("monthly_kwh")
+    if (
+        result.get("monthly_kwh") is None
+        and isinstance(kwh, int | float)
+        and not isinstance(kwh, bool)
+    ):
+        result["monthly_kwh"] = kwh
+    rooftop = profile.get("is_self_reported_rooftop")
+    if result.get("is_self_reported_rooftop") is None and isinstance(rooftop, bool):
+        result["is_self_reported_rooftop"] = rooftop
+    if result.get("city") is None:
+        city = _city_from_address(result.get("address"))
+        if city is not None:
+            result["city"] = city
 
 
 def _normalize_single_listing(state: dict) -> dict:
@@ -81,6 +114,8 @@ def _normalize_single_listing(state: dict) -> dict:
     if isinstance(location, (list, tuple)) and len(location) >= 2:
         result.setdefault("lat", location[0])
         result.setdefault("lng", location[1])
+
+    _fill_from_profile(result, state.get("user_profile") or {})
 
     included = set(normalized.get("included_fees") or [])
     included_aliases = {

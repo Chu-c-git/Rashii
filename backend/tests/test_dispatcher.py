@@ -92,6 +92,43 @@ def test_591_injected_client_downloads_photos_and_skips_failures(monkeypatch):
     assert "estimate" in result["task_plan"]
 
 
+def _fee_tools(fee):
+    tools = FakeListingTools([])
+    tools.parsed.mgmt_fee_monthly = fee
+    return tools
+
+
+def test_591_mgmt_fee_goes_into_user_profile_without_mutating_state():
+    profile = {"commute_address": "台北車站"}
+    state = {"listing_url": "https://rent.591.com.tw/22413225", "photos": [PHOTO]}
+    state["user_profile"] = profile
+    result = dispatcher_node(state, listing_tools=_fee_tools(2477))
+    assert result["user_profile"] == {"commute_address": "台北車站", "mgmt_fee_monthly": 2477}
+    assert profile == {"commute_address": "台北車站"}
+
+
+def test_591_zero_mgmt_fee_is_written():
+    state = {"listing_url": "https://rent.591.com.tw/22413225", "photos": [PHOTO]}
+    result = dispatcher_node(state, listing_tools=_fee_tools(0))
+    assert result["user_profile"] == {"mgmt_fee_monthly": 0}
+
+
+def test_user_mgmt_fee_wins_over_591():
+    state = {
+        "listing_url": "https://rent.591.com.tw/22413225",
+        "photos": [PHOTO],
+        "user_profile": {"mgmt_fee_monthly": 800},
+    }
+    result = dispatcher_node(state, listing_tools=_fee_tools(2477))
+    assert result["user_profile"]["mgmt_fee_monthly"] == 800
+
+
+def test_591_without_mgmt_fee_leaves_profile_alone():
+    state = {"listing_url": "https://rent.591.com.tw/22413225", "photos": [PHOTO]}
+    result = dispatcher_node(state, listing_tools=_fee_tools(None))
+    assert "user_profile" not in result
+
+
 def dispatcher_graph():
     return single_node_graph("dispatcher", dispatcher_node, SupervisorState).builder.compile(
         checkpointer=InMemorySaver()

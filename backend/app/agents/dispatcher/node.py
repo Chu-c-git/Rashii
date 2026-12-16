@@ -139,6 +139,13 @@ def dispatcher_node(
             else:
                 listing = parsed.listing
                 conflicts = parsed.conflicts
+                profile = inputs.get("user_profile") or {}
+                # 使用者自己填的管理費優先；複製後再寫入，不改動傳入的 state
+                if parsed.mgmt_fee_monthly is not None and "mgmt_fee_monthly" not in profile:
+                    inputs["user_profile"] = {
+                        **profile,
+                        "mgmt_fee_monthly": parsed.mgmt_fee_monthly,
+                    }
                 if parsed.photo_urls and not inputs.get("photos"):
                     photos = download_photos(parsed.photo_urls)  # 個別照片失敗會略過
                     if photos:

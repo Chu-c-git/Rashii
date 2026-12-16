@@ -22,6 +22,7 @@ from typing import get_args
 import httpx
 
 from app.agents.state import Listing, RoomType
+from app.tools.input_parsing import parse_fee_ntd
 
 # 591 網址：rent.591.com.tw/<id>、rent-detail-<id>.html、手機版 m.591.com.tw/...<id>...
 # 只接受租屋相關網域（rent / m / www / 無子網域），不含 sale.591 等買賣站
@@ -65,6 +66,7 @@ class ParsedListing:
     listing: Listing
     photo_urls: list[str]
     conflicts: list[str]
+    mgmt_fee_monthly: int | None = None  # 管理費（元/月）；0 = 無或已含在租金；None = 刊登未載明
 
 
 def parse_591_id(url: str) -> str | None:
@@ -162,6 +164,16 @@ def _parse_fees(contain_text: str | None) -> list[str]:
         return []
     items = [p.strip() for p in re.split(r"[、,，/]", contain_text) if p.strip()]
     return [_FEE_ALIASES.get(item, item) for item in items]
+
+
+def _parse_mgmt_fee(text: str) -> int | None:
+    """管理費（元/月）：租金含管理費或寫「無」為 0，「N元/月」為 N，沒寫回傳 None。"""
+    if "管理費" in re.split(r"[、,，/]", _field_after(text, "租金含") or ""):
+        return 0  # 已含在租金裡，不另收
+    raw = _field_after(text, "管理費")
+    if raw is None or raw.startswith("仲介"):
+        return None
+    return parse_fee_ntd(raw)
 
 
 def _parse_service_fee(text: str) -> bool | None:
@@ -270,7 +282,12 @@ def parse_591_html(raw_html: str, source_id: str) -> ParsedListing:
         detail_rent=detail_rent,
         detail_area=detail_area,
     )
-    return ParsedListing(listing=listing, photo_urls=photo_urls, conflicts=conflicts)
+    return ParsedListing(
+        listing=listing,
+        photo_urls=photo_urls,
+        conflicts=conflicts,
+        mgmt_fee_monthly=_parse_mgmt_fee(text),
+    )
 
 
 # ---------------------------------------------------------------- 網路存取
