@@ -92,15 +92,18 @@ def geocode_address(maps: GoogleMapsClient | None, address: str | None) -> list[
     return [point[0], point[1]] if point else None
 
 
+def rent_conflict_text(listing_rent: int, user_rent: int) -> str:
+    """開價不一致的說明文字（聊天補充開價重算時也用它改寫這筆 conflicts）。"""
+    return f"開價不一致：591 刊登 {listing_rent:,} 元/月，使用者提供 {user_rent:,} 元/月"
+
+
 def apply_user_values(listing: Listing, inputs: dict, conflicts: list[str]) -> Listing:
     """使用者的開價與地址優先於 591 刊登值；不同時加一筆 conflicts（報告寫「向房東確認：…」）。"""
     update: dict = {}
     rent = inputs.get("asking_rent_ntd")
     if rent is not None and rent != listing.rent_ntd:
         if listing.rent_ntd is not None:
-            conflicts.append(
-                f"開價不一致：591 刊登 {listing.rent_ntd:,} 元/月，使用者提供 {rent:,} 元/月"
-            )
+            conflicts.append(rent_conflict_text(listing.rent_ntd, rent))
         update["rent_ntd"] = rent
     address = (inputs.get("address") or "").strip()
     if address and address != listing.address:

@@ -110,3 +110,36 @@ def test_agui_run_streams_steps_and_interrupt_then_resumes():
     assert events[-1]["type"] == "RUN_FINISHED"
     assert events[-1].get("outcome", {}).get("type") != "interrupt"
     assert "chat_reply" in [e["stepName"] for e in events if e["type"] == "STEP_STARTED"]
+
+
+def test_agui_recalculation_hides_structured_output_from_chat_ui():
+    """chat_extract 的結構化輸出（原始 JSON）不能以文字訊息或工具呼叫串流到聊天畫面。"""
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+    from langchain_core.runnables import RunnableLambda
+
+    from app.agents.chat.graph import ChatExtraction
+    from tests.test_chat_graph import REPORT, listing_591
+
+    class StreamingExtractLLM(GenericFakeChatModel):
+        def with_structured_output(self, schema, **kwargs):
+            return self | RunnableLambda(lambda m: ChatExtraction.model_validate_json(m.content))
+
+    llm = StreamingExtractLLM(messages=iter([AIMessage('{"mgmt_fee": "0"}')]))
+    graph = build_chat_graph(MemorySaver(), supervisor=fake_supervisor(), llm=llm)
+    graph.update_state(
+        {"configurable": {"thread_id": "t-recalc"}},
+        {"report": REPORT, "listing": listing_591(), "chat_mode": "followup"},
+    )
+    agent = LangGraphAgent(name="rashii", graph=graph)
+    test_app = FastAPI()
+    add_langgraph_fastapi_endpoint(test_app, agent, "/api/agui/rashii")
+    message = {"id": "m1", "role": "user", "content": "管理費 0 元"}
+    response = TestClient(test_app).post("/api/agui/rashii", json=run_input("t-recalc", [message]))
+    events = sse_events(response)
+
+    steps = [e["stepName"] for e in events if e["type"] == "STEP_STARTED"]
+    assert steps[:2] == ["chat_input", "chat_extract"] and "finance" in steps and "report" in steps
+    streamed = [e for e in events if e["type"].startswith(("TEXT_MESSAGE", "TOOL_CALL"))]
+    assert "mgmt_fee" not in json.dumps(streamed, ensure_ascii=False)
+    assert events[-1]["type"] == "RUN_FINISHED"
