@@ -72,12 +72,18 @@ export type InterruptPayload =
       type: "need_info";
       questions: unknown[];
       assumptions: unknown[];
+      /** 結構化的缺漏欄位，與 questions 平行；舊後端沒有 */
+      missing?: unknown[];
+      /** 上一次的回答格式不對時的提醒 */
+      notice?: string | null;
     }
   | {
       /** 行程管家：確認推薦行程 */
       type: "confirm";
       notice: string | null;
       recommendation: unknown;
+      /** 推薦方案的逐站行程（含座標）；舊後端沒有 */
+      route?: unknown;
       alternatives: { kind: string; summary: string; total_ntd: number }[];
       landlord_drafts: unknown[];
       assumptions: unknown[];
@@ -90,4 +96,51 @@ export interface InterruptFormProps {
   onResolve: (answer: Record<string, unknown>) => void;
   /** 送出中，按鈕要停用 */
   disabled?: boolean;
+}
+
+/** 行程的一站（Taipei 當地時間；後端 itinerary / route 的每一筆，已通過型別檢查） */
+export interface TripStop {
+  day: 1 | 2;
+  listingId: string;
+  title: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  /** HH:MM */
+  start: string;
+  /** HH:MM */
+  end: string;
+}
+
+export type TravelMode = "transit" | "driving" | "walking" | "bicycling";
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** 一趟看房行程：站點、出發地、後端排定的日期與交通方式 */
+export interface TripPlan {
+  stops: TripStop[];
+  start: { address: string | null; location: LatLng | null };
+  /** YYYY-MM-DD；後端沒有指定時為 null */
+  date: string | null;
+  mode: TravelMode;
+}
+
+/** need_info 的一個缺漏項目：整體條件，或某間候選物件 */
+export type MissingItem =
+  | { scope: "constraints"; field: "start_address" | "available_time"; question: string }
+  | {
+      scope: "candidate";
+      listingId: string;
+      title: string;
+      field: "address" | "window";
+      question: string;
+    };
+
+/** 給房東的訊息草稿（只是草稿，Rashii 不會代送） */
+export interface LandlordDraft {
+  listingId: string;
+  text: string;
 }

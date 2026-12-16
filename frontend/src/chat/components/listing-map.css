@@ -240,3 +240,72 @@
   margin-top: 5px;
   color: #7c8580;
 }
+
+/* 看房路線：編號標記、出發地、圖例 */
+.lm-stop {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.lm-stop.hl,
+.lm-stop:hover,
+.lm-stop:focus-visible {
+  transform: scale(1.3);
+}
+.lm-stop.on {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 5px #26302d;
+}
+.lm-start {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid #fff;
+  border-radius: 4px;
+  background: #26302d;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+/* 有路線時，目標物件的釘子只留圓點，免得標籤蓋住編號 */
+.lm-pin.compact .lm-pin-label {
+  display: none;
+}
+.lm-pin-label {
+  border: 1px solid #d5dad2;
+}
+.lm-trip-legend {
+  position: absolute;
+  z-index: 3; /* 高於 deck.gl 畫布 */
+  right: 10px;
+  bottom: 34px;
+  max-width: 190px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  color: #4a5651;
+  font-size: 12px;
+  pointer-events: none;
+}
+.lm-trip-dash {
+  display: inline-block;
+  width: 22px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2px dashed #6b746d;
+}

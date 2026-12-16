@@ -26,6 +26,24 @@ function interruptPayload(
   }
 }
 
+/** 掛在 interrupt 表單旁，把待回答的 payload 回報給 hook（例如地圖要畫推薦路線）；interrupt 結束時清掉 */
+function ReportPayload({
+  payload,
+  onChange,
+}: {
+  payload: InterruptPayload;
+  onChange: (p: InterruptPayload | null) => void;
+}) {
+  // 舊版事件的 payload 每次 render 都是新物件，用內容當依賴才不會無限更新
+  const key = JSON.stringify(payload);
+  useEffect(() => {
+    onChange(payload);
+    return () => onChange(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return null;
+}
+
 /** reporter 會 append 一則 JSON 字串的 AIMessage（給程式讀），不顯示；除錯面板看得到 */
 function isJsonObject(text: string): boolean {
   try {
@@ -56,6 +74,8 @@ export function useChatSession(agentId: string) {
   const [error, setError] = useState("");
   // 照片走 agent state 不在訊息內容裡，這裡記下每則訊息送出時附的照片，讓對話中看得到
   const [sentPhotos, setSentPhotos] = useState<Record<string, PhotoDataUrl[]>>({});
+  // 目前等待回答的 interrupt 內容（沒有就 null）
+  const [pendingPayload, setPendingPayload] = useState<InterruptPayload | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const running = agent.isRunning;
 
@@ -73,14 +93,17 @@ export function useChatSession(agentId: string) {
     render: ({ event, interrupt, resolve }) => {
       const payload = interruptPayload(interrupt, event.value);
       return payload ? (
-        <InterruptForm
-          payload={payload}
-          disabled={running}
-          onResolve={(answer) => {
-            setError("");
-            resolve(answer).catch((e: Error) => setError(`執行失敗：${e.message}`));
-          }}
-        />
+        <>
+          <ReportPayload payload={payload} onChange={setPendingPayload} />
+          <InterruptForm
+            payload={payload}
+            disabled={running}
+            onResolve={(answer) => {
+              setError("");
+              resolve(answer).catch((e: Error) => setError(`執行失敗：${e.message}`));
+            }}
+          />
+        </>
       ) : (
         <pre className="chat-error">無法解析 interrupt 內容：{JSON.stringify(event.value)}</pre>
       );
@@ -141,6 +164,7 @@ export function useChatSession(agentId: string) {
     photos,
     setPhotos,
     sentPhotos,
+    pendingPayload,
     endRef,
     interruptElement,
     run,

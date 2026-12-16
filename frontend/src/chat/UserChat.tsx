@@ -1,15 +1,19 @@
 import { ImagePlus, Plus } from "lucide-react";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import AgentRail from "./components/AgentRail";
 import Composer from "./components/Composer";
 import EmptyState from "./components/EmptyState";
+import ItineraryCard from "./components/ItineraryCard";
 import { agentByKey, userLabel } from "./lib/agentLabels";
 import { loadDemoPhotos, type DemoCase } from "./lib/demoCases";
 import { useFileDrop } from "./lib/useFileDrop";
 import { usePhotoPicker } from "./lib/usePhotoPicker";
 import { textOf, useChatSession } from "./useChatSession";
 import { useMapTarget } from "./lib/mapTarget";
+import { planKey, readConfirmRoute } from "./lib/tripRoute";
+import type { TripStop } from "./types";
+import { useTripCards } from "./useTripCards";
 import { useAgentStatuses } from "./useAgentStatuses";
 import "./chat.css";
 import "./user-chat.css";
@@ -30,6 +34,7 @@ export default function UserChat({ agentId }: { agentId: string }) {
     photos,
     setPhotos,
     sentPhotos,
+    pendingPayload,
     endRef,
     interruptElement,
     send,
@@ -49,6 +54,50 @@ export default function UserChat({ agentId }: { agentId: string }) {
   }, [mobileView]);
   const desktop = useDesktop();
 
+  // 看房路線：等待確認的推薦路線優先，其次是排好的行程；之後估價或新對話會被後端／重置清掉
+  const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id ?? null;
+  const trips = useTripCards(agent.state, lastAssistantId, running);
+  // 行程卡晚於訊息出現，出現時要再捲到底，才看得到卡片
+  const cardCount = Object.keys(trips.cards).length;
+  useEffect(() => {
+    if (cardCount > 0) endRef.current?.scrollIntoView({ block: "end" });
+  }, [cardCount, endRef]);
+  const pendingRoute = useMemo(() => readConfirmRoute(pendingPayload), [pendingPayload]);
+  const trip = pendingRoute ?? trips.live;
+  const tripId = planKey(trip);
+  const [hoverKey, setHoverKey] = useState<string | null>(null);
+  // 點某一站才載入那附近的歷史房源；換了一趟行程就失效（預設不載入）
+  const [focus, setFocus] = useState<{
+    tripId: string | null;
+    key: string;
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const activeFocus = focus && focus.tripId === tripId ? focus : null;
+  const historyAt = useMemo(
+    () => (activeFocus ? { lat: activeFocus.lat, lng: activeFocus.lng } : null),
+    [activeFocus],
+  );
+  const onStopClick = useCallback(
+    (stop: TripStop) => {
+      const key = `${stop.day}:${stop.listingId}`;
+      setFocus((f) =>
+        f && f.tripId === tripId && f.key === key
+          ? null
+          : { tripId, key, lat: stop.lat, lng: stop.lng },
+      );
+    },
+    [tripId],
+  );
+
+  // 手機版：地圖有新內容（路線或目標）但還沒看過時，在「地圖」切換鈕上顯示小圓點
+  const contentKey = `${tripId ?? ""}|${mapTarget ? `${mapTarget.lat},${mapTarget.lng}` : ""}`;
+  const [seenKey, setSeenKey] = useState("|");
+  useEffect(() => {
+    if (mobileView === "map") setSeenKey(contentKey);
+  }, [mobileView, contentKey]);
+  const mapUnseen = mobileView !== "map" && contentKey !== "|" && contentKey !== seenKey;
+
   /** 範例卡：照片先抓下來壓縮，再連同附帶的 state 一起送出 */
   async function runDemo(demo: DemoCase) {
     setPreparing(true);
@@ -67,6 +116,9 @@ export default function UserChat({ agentId }: { agentId: string }) {
     setText("");
     setPhotos([]);
     picker.setNotice("");
+    trips.reset();
+    setFocus(null);
+    setHoverKey(null);
   };
 
   // 等待使用者回覆 interrupt 時不顯示「作業中」
@@ -91,6 +143,9 @@ export default function UserChat({ agentId }: { agentId: string }) {
                 onClick={() => setMobileView(v)}
               >
                 {v === "chat" ? "對話" : "地圖"}
+                {v === "map" && mapUnseen && (
+                  <span className="uc-dot" role="img" aria-label="有新的地圖內容" />
+                )}
               </button>
             ))}
           </div>
@@ -104,22 +159,34 @@ export default function UserChat({ agentId }: { agentId: string }) {
             <EmptyState onPick={(d) => void runDemo(d)} disabled={running || preparing} />
           )}
           {messages.map((m) => (
-            <div key={m.id} className={`chat-msg ${m.role}`}>
-              {m.role === "assistant" ? (
-                <ReactMarkdown>{textOf(m.content)}</ReactMarkdown>
-              ) : (
-                <>
-                  {sentPhotos[m.id] && (
-                    <div className="uc-msg-thumbs">
-                      {sentPhotos[m.id].map((src, i) => (
-                        <img key={i} src={src} alt={`附件照片 ${i + 1}`} />
-                      ))}
-                    </div>
-                  )}
-                  {textOf(m.content)}
-                </>
+            <Fragment key={m.id}>
+              <div className={`chat-msg ${m.role}`}>
+                {m.role === "assistant" ? (
+                  <ReactMarkdown>{textOf(m.content)}</ReactMarkdown>
+                ) : (
+                  <>
+                    {sentPhotos[m.id] && (
+                      <div className="uc-msg-thumbs">
+                        {sentPhotos[m.id].map((src, i) => (
+                          <img key={i} src={src} alt={`附件照片 ${i + 1}`} />
+                        ))}
+                      </div>
+                    )}
+                    {textOf(m.content)}
+                  </>
+                )}
+              </div>
+              {trips.cards[m.id] && (
+                <ItineraryCard
+                  plan={trips.cards[m.id]}
+                  live={planKey(trips.cards[m.id]) === tripId}
+                  highlightKey={hoverKey}
+                  onHover={setHoverKey}
+                  onFocusStop={onStopClick}
+                  focusedKey={activeFocus?.key ?? null}
+                />
               )}
-            </div>
+            </Fragment>
           ))}
           {interruptElement}
           {error && <div className="chat-error">{error}</div>}
@@ -152,7 +219,16 @@ export default function UserChat({ agentId }: { agentId: string }) {
         {/* 手機版沒開過地圖就不載入，省下流量 */}
         {(desktop || mapShown) && (
           <Suspense fallback={<p className="uc-map-loading">載入地圖…</p>}>
-            <ListingMap target={mapTarget} visible={desktop || mobileView === "map"} />
+            <ListingMap
+              target={mapTarget}
+              visible={desktop || mobileView === "map"}
+              trip={trip}
+              highlightKey={hoverKey}
+              onHoverStop={setHoverKey}
+              onStopClick={onStopClick}
+              historyAt={historyAt}
+              focusedKey={activeFocus?.key ?? null}
+            />
           </Suspense>
         )}
       </section>

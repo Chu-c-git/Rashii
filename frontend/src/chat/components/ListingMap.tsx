@@ -32,6 +32,9 @@ import {
   type RoomFilter,
 } from "../lib/groupByHex";
 import type { MapTarget } from "../lib/mapTarget";
+import { planKey, planPoints } from "../lib/tripRoute";
+import type { LatLng, TripPlan, TripStop } from "../types";
+import TripOverlay from "./TripOverlay";
 import "./listing-map.css";
 
 const TARGET_ZOOM = 15.5;
@@ -171,19 +174,49 @@ export interface ListingMapProps {
    */
   extraLayers?: Layer[];
   children?: ReactNode;
+  /** 看房路線：編號標記、連線，並讓視角框住所有點；null 表示沒有 */
+  trip?: TripPlan | null;
+  /** 高亮的站（stopKey），與對話裡的行程卡雙向連動 */
+  highlightKey?: string | null;
+  onHoverStop?: (key: string | null) => void;
+  /** 點站點標記：由上層決定載入哪裡的歷史房源（historyAt） */
+  onStopClick?: (stop: TripStop) => void;
+  /** 要載入歷史房源的座標（點了某一站）；null 則只在有 target 時載入 */
+  historyAt?: LatLng | null;
+  /** historyAt 對應的站（stopKey），標記會畫外框 */
+  focusedKey?: string | null;
 }
 
-function ListingMap({ target, visible = true, extraLayers, children }: ListingMapProps) {
+const NO_OP = () => {};
+const FIT_PADDING = { top: 70, bottom: 60, left: 50, right: 50 };
+
+function ListingMap({
+  target,
+  visible = true,
+  extraLayers,
+  children,
+  trip = null,
+  highlightKey = null,
+  onHoverStop = NO_OP,
+  onStopClick = NO_OP,
+  historyAt = null,
+  focusedKey = null,
+}: ListingMapProps) {
   const mapRef = useRef<MapRef>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const lat = target?.lat ?? null;
   const lng = target?.lng ?? null;
-  const preferred = target?.roomType ?? null;
-  const { state, retry } = useComparables(lat, lng);
+  const preferred = historyAt ? null : (target?.roomType ?? null);
+  // 歷史房源的中心：點了路線上的某一站就用那一站，否則用目標物件
+  const hLat = historyAt?.lat ?? lat;
+  const hLng = historyAt?.lng ?? lng;
+  const { state, retry } = useComparables(hLat, hLng);
 
   const [userFilter, setUserFilter] = useState<RoomFilter | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
   const [away, setAway] = useState(false);
+  // 地圖載入完成才框路線：太早呼叫時容器尺寸還沒定，視角會算錯
+  const [mapReady, setMapReady] = useState(false);
   const [panelEl, setPanelEl] = useState<HTMLElement | null>(null);
 
   const items = useMemo(() => (state.status === "ok" ? state.items : []), [state]);
@@ -202,7 +235,7 @@ function ListingMap({ target, visible = true, extraLayers, children }: ListingMa
   useEffect(() => {
     setUserFilter(null);
     setHover(null);
-  }, [lat, lng]);
+  }, [hLat, hLng]);
 
   const flyTo = useCallback((t: { lat: number; lng: number }) => {
     const map = mapRef.current;
@@ -230,6 +263,54 @@ function ListingMap({ target, visible = true, extraLayers, children }: ListingMa
     }
   }, [key, lat, lng, flyTo]);
 
+  // 有路線：視角框住所有點（換一趟行程才重新框，使用者自己拖動後不再搶回）
+  const tripId = planKey(trip);
+  const fittedFor = useRef<string | null>(null);
+  const fitTrip = useCallback(
+    (animate: boolean) => {
+      const map = mapRef.current;
+      const pts = trip ? planPoints(trip) : [];
+      if (!map || pts.length === 0) return;
+      map.resize(); // 容器剛顯示時尺寸可能還沒更新
+      const lats = pts.map((p) => p.lat);
+      const lngs = pts.map((p) => p.lng);
+      map.fitBounds(
+        [
+          [Math.min(...lngs), Math.min(...lats)],
+          [Math.max(...lngs), Math.max(...lats)],
+        ],
+        {
+          padding: FIT_PADDING,
+          maxZoom: 16,
+          duration: animate && !prefersReducedMotion() ? 1200 : 0,
+        },
+      );
+      setAway(false);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [tripId],
+  );
+  useEffect(() => {
+    if (!mapReady || !tripId || fittedFor.current === tripId) return;
+    // 地圖元件剛掛載時 mapRef 可能還沒好，等到有了再框
+    const id = requestAnimationFrame(() => {
+      if (!mapRef.current) return;
+      fittedFor.current = tripId;
+      fitTrip(true);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [tripId, fitTrip, mapReady]);
+  useEffect(() => {
+    if (!tripId) fittedFor.current = null;
+  }, [tripId]);
+
+  // 點了某一站：飛到那一站（路線視角下也維持縮放不要太近）
+  const historyKey = historyAt ? `${historyAt.lat},${historyAt.lng}` : null;
+  useEffect(() => {
+    if (historyAt) flyTo(historyAt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyKey]);
+
   // 手機版從隱藏變可見：MapLibre 需要重算尺寸，並回到目標位置
   useEffect(() => {
     if (!visible) return;
@@ -237,7 +318,8 @@ function ListingMap({ target, visible = true, extraLayers, children }: ListingMa
       const map = mapRef.current;
       if (!map) return;
       map.resize();
-      if (lat !== null && lng !== null && !away) {
+      if (tripId && !away) fitTrip(false);
+      else if (lat !== null && lng !== null && !away) {
         map.jumpTo({ center: [lng, lat], zoom: TARGET_ZOOM });
       }
     });
@@ -269,7 +351,8 @@ function ListingMap({ target, visible = true, extraLayers, children }: ListingMa
         getLineWidth: 1,
         pickable: true,
         autoHighlight: true,
-        highlightColor: [255, 255, 255, 120],
+        // 深色半透明：白色高亮會和白底的釘子標籤糊在一起
+        highlightColor: [31, 95, 91, 70],
         updateTriggers: { getFillColor: [domain[0], domain[1]] },
         onHover: (info: PickingInfo<HexCell>) => {
           if (coarse.current) return;
@@ -344,6 +427,7 @@ function ListingMap({ target, visible = true, extraLayers, children }: ListingMa
             if (e.originalEvent) setAway(true);
           }}
           onClick={closeTip}
+          onLoad={() => setMapReady(true)}
         >
           <AttributionControl compact={false} position="bottom-right" />
           <NavigationControl position="top-right" showCompass={false} />
@@ -356,7 +440,10 @@ function ListingMap({ target, visible = true, extraLayers, children }: ListingMa
               // 標記要壓在六角格上面，但不擋住底下格子的懸停
               style={{ zIndex: 5, pointerEvents: "none" }}
             >
-              <div className="lm-pin" title={target.address ?? "目標房源"}>
+              <div
+                className={`lm-pin${trip ? " compact" : ""}`}
+                title={target.address ?? "目標房源"}
+              >
                 <span className="lm-pin-label">
                   {[target.roomType, target.rentNtd != null && `${fmt(target.rentNtd)} 元/月`]
                     .filter(Boolean)
@@ -368,10 +455,19 @@ function ListingMap({ target, visible = true, extraLayers, children }: ListingMa
               </div>
             </Marker>
           )}
+          {trip && (
+            <TripOverlay
+              plan={trip}
+              highlightKey={highlightKey}
+              focusedKey={focusedKey}
+              onStopClick={onStopClick}
+              onHover={onHoverStop}
+            />
+          )}
           {children}
         </Map>
 
-        {noTarget && <div className="lm-hint">找房時，這裡會顯示周邊的歷史房源</div>}
+        {noTarget && !trip && <div className="lm-hint">找房時，這裡會顯示周邊的歷史房源</div>}
 
         <div className="lm-status" aria-live="polite">
           {state.status === "loading" && (
@@ -395,10 +491,22 @@ function ListingMap({ target, visible = true, extraLayers, children }: ListingMa
           )}
         </div>
 
-        {away && target && (
-          <button type="button" className="lm-jump" onClick={() => flyTo(target)}>
-            <LocateFixed size={14} /> 回到房源
+        {away && (trip || target) && (
+          <button
+            type="button"
+            className="lm-jump"
+            onClick={() => (trip ? fitTrip(true) : target && flyTo(target))}
+          >
+            <LocateFixed size={14} /> {trip ? "回到行程" : "回到房源"}
           </button>
+        )}
+
+        {trip && (
+          <div className="lm-trip-legend" aria-label="行程圖例">
+            <span className="lm-trip-dash" aria-hidden="true" />
+            連線僅表示順序，不是實際路線
+            {historyAt === null && <div>點編號可看那一站附近的歷史房源</div>}
+          </div>
         )}
 
         {cells.length > 0 && (
