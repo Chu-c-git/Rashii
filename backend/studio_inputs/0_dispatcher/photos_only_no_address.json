@@ -1,5 +1,5 @@
 {
-  "description": "邊界：只有照片，沒有地址與開價（#16 D3）。目前行為：不會 interrupt，location = null、listing.rent_ntd = null，task_plan 仍含 estimate，之後市場分析只能回「樣本不足」。修正後預期：interrupt 的 fields 含 \"address\"，reason 說明需要地址才能找附近案例；resume 欄位是修正後才會用到的補地址答案（捷運木柵站附近）。",
+  "description": "邊界：只有照片，沒有地址與開價（#16 D3）。預期：interrupt 的 fields 含 \"address\"，reason 說明需要地址才能找附近案例；resume 補地址（捷運木柵站附近）後 listing.address 為該地址，有 Maps 金鑰時 location 有值；補了仍查不到位置則不再追問，data_conflicts 多一筆「物件的完整地址（…查不到位置…）」。",
   "graph": "0_dispatcher",
   "issues": [
     "#16 D3"

@@ -22,7 +22,11 @@ TODO(練習 6 之後)：
 - 決定是否把 finance_* 欄位正式放進 state.py（需全組討論）
 """
 
+import re
+
 from app.agents.finance.pipeline import run_finance
+from app.tools.input_parsing import parse_fee_ntd
+from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
 
 
 def _value(data: object, *names: str, default=None):
@@ -35,6 +39,36 @@ def _value(data: object, *names: str, default=None):
             if value is not None:
                 return value
     return default
+
+
+def _city_from_address(address: object) -> str | None:
+    """地址開頭到第一個「市」或「縣」為止（例如「台北市」）；沒有就回 None，不猜。"""
+    if not isinstance(address, str):
+        return None
+    match = re.match(r"\s*(.{1,3}?[市縣])", address)
+    return match.group(1) if match else None
+
+
+def _fill_from_profile(result: dict, profile: dict) -> None:
+    """物件本身沒有的欄位，用 user_profile 補上（看不懂的值維持缺漏）。"""
+    if result.get("mgmt_fee_monthly") is None:
+        fee = parse_fee_ntd(profile.get("mgmt_fee_monthly"))
+        if fee is not None:
+            result["mgmt_fee_monthly"] = fee
+    kwh = profile.get("monthly_kwh")
+    if (
+        result.get("monthly_kwh") is None
+        and isinstance(kwh, int | float)
+        and not isinstance(kwh, bool)
+    ):
+        result["monthly_kwh"] = kwh
+    rooftop = profile.get("is_self_reported_rooftop")
+    if result.get("is_self_reported_rooftop") is None and isinstance(rooftop, bool):
+        result["is_self_reported_rooftop"] = rooftop
+    if result.get("city") is None:
+        city = _city_from_address(result.get("address"))
+        if city is not None:
+            result["city"] = city
 
 
 def _normalize_single_listing(state: dict) -> dict:
@@ -81,6 +115,8 @@ def _normalize_single_listing(state: dict) -> dict:
         result.setdefault("lat", location[0])
         result.setdefault("lng", location[1])
 
+    _fill_from_profile(result, state.get("user_profile") or {})
+
     included = set(normalized.get("included_fees") or [])
     included_aliases = {
         "electricity": ("fee_electricity", {"電", "電費"}),
@@ -94,8 +130,35 @@ def _normalize_single_listing(state: dict) -> dict:
     return result
 
 
-def finance_node(state: dict) -> dict:
-    """相容多筆 listings 與總控 State 的單筆 listing。"""
+def _with_commute_destination(
+    tenant: dict, address: object, maps: GoogleMapsClient | None
+) -> tuple[dict, str | None]:
+    """通勤地址轉座標，補進（複製後的）tenant.commute_destination。
+
+    回傳 (tenant, 失敗說明)；查不到或地圖服務出錯時不丟例外，tenant 維持原樣。
+    """
+    if not isinstance(address, str) or not address.strip():
+        return tenant, None
+    if tenant.get("commute_destination") is not None:
+        return tenant, None  # 已明確指定通勤終點，以它為準
+    maps = maps if maps is not None else get_maps_client()
+    if maps is None:
+        return tenant, f"未設定地圖服務，無法把通勤地址「{address}」轉成座標，通勤時間未計算。"
+    try:
+        point = maps.geocode(address)
+    except MapsError:
+        return tenant, f"通勤地址「{address}」轉座標失敗（地圖服務錯誤），通勤時間未計算。"
+    if point is None:
+        return tenant, f"查無通勤地址「{address}」的座標，通勤時間未計算。"
+    return {**tenant, "commute_destination": (point[0], point[1])}, None
+
+
+def finance_node(state: dict, maps: GoogleMapsClient | None = None) -> dict:
+    """相容多筆 listings 與總控 State 的單筆 listing。
+
+    使用者有 commute_address 且沒有 commute_destination 時，先轉座標再算通勤時間
+    （只算時間，不計入成本）。maps 可注入替身，None 時依 .env 建立。
+    """
     listings = state.get("listings")
     if listings is None and state.get("listing") is not None:
         listings = [_normalize_single_listing(state)]
@@ -105,10 +168,18 @@ def finance_node(state: dict) -> dict:
     tenant = state.get("tenant")
     if tenant is None:
         tenant = state.get("user_profile") or {}
+    tenant = dict(tenant)
+    address = tenant.get("commute_address") or (state.get("user_profile") or {}).get(
+        "commute_address"
+    )
+    tenant, geocode_note = _with_commute_destination(tenant, address, maps)
 
     assumptions = state.get("assumptions") or {}
-    return run_finance(
+    output = run_finance(
         listings=listings or [],
         tenant=tenant,
         assumptions=assumptions,
     )
+    if geocode_note:
+        output["finance_notes"] = [*output["finance_notes"], geocode_note]
+    return output

@@ -16,12 +16,14 @@ from app.agents.state import (
     PropertyFeatures,
     RentEstimate,
 )
+from app.agents.thresholds import (
+    MIN_FEATURE_CONFIDENCE,
+    WIDE_INTERVAL_MAX_CONFIDENCE,
+    WIDE_INTERVAL_RATIO,
+)
 
 # 門檻值集中在這裡，之後做評估實驗（練習 11）時方便調整
-MIN_FEATURE_CONFIDENCE = 0.5  # 被引用的特徵信心低於此值 → 退回空間鑑識
 MIN_COMPARABLES = 5  # 比較案例少於此筆數 → 退回市場分析
-MAX_RELATIVE_WIDTH = 0.30  # 區間寬度 ÷ 點估計 超過此值視為「區間很寬」
-HIGH_CONFIDENCE = 0.70  # 區間很寬時，信心不應高於此值
 # 離散度門檻依 stats.rent_comparables 校正（2026-12-12，12,657 筆）：
 #   同房型、約 500m 網格、近 24 個月的案例，
 # 正常案例偏離中位數的倍數 p90／p95／p99 為 租金 1.66／1.97／2.92、坪數 1.79／2.11／3.17。
@@ -192,7 +194,7 @@ def check_width_vs_confidence(estimate: RentEstimate) -> list[CriticIssue]:
     if estimate.point <= 0:
         return []  # 避免除以 0
     relative_width = (estimate.high - estimate.low) / estimate.point
-    if relative_width > MAX_RELATIVE_WIDTH and estimate.confidence >= HIGH_CONFIDENCE:
+    if relative_width > WIDE_INTERVAL_RATIO and estimate.confidence > WIDE_INTERVAL_MAX_CONFIDENCE:
         return [
             CriticIssue(
                 target="market",

@@ -71,6 +71,7 @@ class MCPListingTools:
                 listing=Listing(**data["listing"]),
                 photo_urls=list(data.get("photo_urls", [])),
                 conflicts=list(data.get("conflicts", [])),
+                mgmt_fee_monthly=data.get("mgmt_fee_monthly"),  # 舊版 server 沒有此欄位
             )
         except ListingFetchError:
             raise

@@ -31,6 +31,7 @@ INPUT_KEYS = (
     "user_profile",
 )
 ANSWER_KEYS = ("photos", "address", "asking_rent_ntd")  # need_input 表單可回填的欄位
+ADDRESS_REASON = "需要物件地址才能找附近的比較案例，請補上完整地址（含縣市、路名）。"
 RENT_FORMAT_HINT = (
     "開價必須是大於 0 的每月租金，例如 18000、18,000 或 1.8萬（元/月）。"
     "沒有公開開價請留空或填「面議」。"
@@ -91,6 +92,28 @@ def geocode_address(maps: GoogleMapsClient | None, address: str | None) -> list[
     return [point[0], point[1]] if point else None
 
 
+def rent_conflict_text(listing_rent: int, user_rent: int) -> str:
+    """開價不一致的說明文字（聊天補充開價重算時也用它改寫這筆 conflicts）。"""
+    return f"開價不一致：591 刊登 {listing_rent:,} 元/月，使用者提供 {user_rent:,} 元/月"
+
+
+def apply_user_values(listing: Listing, inputs: dict, conflicts: list[str]) -> Listing:
+    """使用者的開價與地址優先於 591 刊登值；不同時加一筆 conflicts（報告寫「向房東確認：…」）。"""
+    update: dict = {}
+    rent = inputs.get("asking_rent_ntd")
+    if rent is not None and rent != listing.rent_ntd:
+        if listing.rent_ntd is not None:
+            conflicts.append(rent_conflict_text(listing.rent_ntd, rent))
+        update["rent_ntd"] = rent
+    address = (inputs.get("address") or "").strip()
+    if address and address != listing.address:
+        # 591 地址常省略縣市，互相包含視為同一地址，不當作矛盾
+        if listing.address and address not in listing.address and listing.address not in address:
+            conflicts.append(f"地址不一致：591 刊登 {listing.address}，使用者提供 {address}")
+        update["address"] = address
+    return listing.model_copy(update=update)
+
+
 def dispatcher_node(
     state: SupervisorState,
     maps: GoogleMapsClient | None = None,
@@ -119,6 +142,13 @@ def dispatcher_node(
             else:
                 listing = parsed.listing
                 conflicts = parsed.conflicts
+                profile = inputs.get("user_profile") or {}
+                # 使用者自己填的管理費優先；複製後再寫入，不改動傳入的 state
+                if parsed.mgmt_fee_monthly is not None and "mgmt_fee_monthly" not in profile:
+                    inputs["user_profile"] = {
+                        **profile,
+                        "mgmt_fee_monthly": parsed.mgmt_fee_monthly,
+                    }
                 if parsed.photo_urls and not inputs.get("photos"):
                     photos = download_photos(parsed.photo_urls)  # 個別照片失敗會略過
                     if photos:
@@ -136,12 +166,33 @@ def dispatcher_node(
     # 一律寫回（含 None），蓋掉 State 裡原本的字串
     inputs["asking_rent_ntd"] = parse_rent_ntd(inputs.get("asking_rent_ntd"))
 
+    maps = maps if maps is not None else get_maps_client()
+
+    def current_address() -> str | None:
+        """定位用的地址：使用者提供的優先，否則用 591 刊登地址（與最後寫進 listing 的一致）。"""
+        return inputs.get("address") or (listing.address if listing else None)
+
+    location = geocode_address(maps, current_address())
+    asked_address = False
+    # 有照片（會估價）卻定位不到：請使用者補地址，只問一次；沒有地圖服務又已有地址時，問了也沒用
+    if location is None and inputs.get("photos") and (maps is not None or not current_address()):
+        asked_address = True
+        ask_user(inputs, ADDRESS_REASON, ["address"])
+        location = geocode_address(maps, current_address())
+    if asked_address and location is None:
+        shown = (current_address() or "").strip()
+        conflicts.append(
+            f"物件的完整地址（「{shown}」查不到位置，無法比對附近行情）"
+            if shown
+            else "物件的完整地址（尚未提供，無法比對附近行情）"
+        )
+
     if listing is None:
         listing = Listing(
             source="user", rent_ntd=inputs["asking_rent_ntd"], address=inputs.get("address")
         )
-
-    location = geocode_address(maps if maps is not None else get_maps_client(), listing.address)
+    else:
+        listing = apply_user_values(listing, inputs, conflicts)
 
     return {
         **inputs,

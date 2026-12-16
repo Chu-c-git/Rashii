@@ -19,6 +19,7 @@ PARSED = ParsedListing(
     listing=Listing(source="591", source_id="R1", rent_ntd=20000, address="台北市內湖區"),
     photo_urls=["https://img.591.com.tw/a.jpg"],
     conflicts=["租金不一致"],
+    mgmt_fee_monthly=2477,
 )
 
 
@@ -40,6 +41,15 @@ def test_mcp_tools_roundtrip_in_memory(monkeypatch):
     assert parsed.listing.rent_ntd == 20000
     assert parsed.photo_urls == PARSED.photo_urls
     assert parsed.conflicts == ["租金不一致"]
+    assert parsed.mgmt_fee_monthly == 2477
+
+
+def test_mcp_tools_tolerate_server_without_mgmt_fee(monkeypatch):
+    async def old_call(self, url):
+        return {"listing": {"source": "591", "rent_ntd": 20000}}  # 舊版 server 沒有管理費欄位
+
+    monkeypatch.setattr(MCPListingTools, "_call", old_call)
+    assert MCPListingTools(mcp).fetch_listing(URL).mgmt_fee_monthly is None
 
 
 def test_mcp_tool_error_becomes_listing_fetch_error(monkeypatch):

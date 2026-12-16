@@ -1,6 +1,6 @@
 import pytest
 
-from app.tools.input_parsing import is_negotiable, parse_rent_ntd
+from app.tools.input_parsing import is_negotiable, parse_fee_ntd, parse_rent_ntd
 
 
 @pytest.mark.parametrize(
@@ -78,3 +78,30 @@ def test_is_negotiable(value):
 @pytest.mark.parametrize("value", [None, "", 0, "18000", "18000可議"])
 def test_is_not_negotiable(value):
     assert not is_negotiable(value)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (0, 0),
+        (0.0, 0),
+        ("0", 0),
+        ("0元", 0),
+        ("無", 0),
+        ("沒有", 0),
+        ("免", 0),
+        ("免管理費", 0),
+        ("2,477元/月", 2477),
+        ("511元/月", 511),
+        (800, 800),
+        (None, None),
+        (-100, None),
+        ("-", None),
+        ("仲介: 高先生", None),
+        (True, None),
+        ("abc", None),
+        ("", None),
+    ],
+)
+def test_parse_fee_ntd(value, expected):
+    assert parse_fee_ntd(value) == expected

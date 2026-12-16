@@ -18,6 +18,7 @@ from langgraph.types import interrupt
 from app.agents.critic.node import MAX_REVISIONS
 from app.agents.reporter.checks import (
     CheckResult,
+    check_commute,
     check_data_conflicts,
     check_dropped_cheapest,
     check_estimate,
@@ -44,10 +45,13 @@ def run_checks(state: SupervisorState) -> list[CheckResult]:
         ),
         check_finance(finance, state.get("user_profile")),
     ]
+    commute = check_commute(finance, state.get("user_profile"))
+    if commute:
+        checks.append(commute)
     if "scheduler" in (state.get("task_plan") or []):
         checks.append(
             check_dropped_cheapest(
-                schedule.get("agent_messages") or [], (finance or {}).get("ranking")
+                schedule.get("agent_messages") or [], (finance or {}).get("finance_ranking")
             )
         )
     checks += check_data_conflicts(state.get("data_conflicts") or [])
@@ -55,13 +59,49 @@ def run_checks(state: SupervisorState) -> list[CheckResult]:
     return checks
 
 
+def _normalize(value):
+    """字串去掉前後空白；空字串視為沒填（None）。"""
+    if isinstance(value, str):
+        value = value.strip()
+    return None if value in (None, "", [], {}) else value
+
+
+def _valid_fee(value) -> bool:
+    """管理費（元/月）要是 >= 0 的數字；0 是有效答案（沒有管理費）。"""
+    return isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
+
+
 def apply_answer(state: SupervisorState, gaps: list[dict], answer: dict) -> dict:
-    """把使用者對缺口的回答寫回輸入欄位；回傳要更新的欄位（沒有回答的缺口不會出現）。"""
+    """把使用者對缺口的回答寫回輸入欄位；回傳要更新的欄位。
+
+    只有回答真的帶來新資料才算有回答：空回答、skip、全是已有的照片、
+    或與原值相同／空白的 user_profile 都不會出現在回傳值，也就不會退回重跑。
+    格式不對的回答（photos 不是 list、user_profile 不是 dict）視為沒有回答。
+    """
     updates: dict = {}
-    if "photos" in answer and any(g["field"] == "photos" for g in gaps):
-        updates["photos"] = list(state.get("photos") or []) + list(answer["photos"])
-    if "user_profile" in answer and any(g["field"] == "user_profile" for g in gaps):
-        updates["user_profile"] = {**(state.get("user_profile") or {}), **answer["user_profile"]}
+    if not isinstance(answer, dict):
+        return updates
+    if any(g["field"] == "photos" for g in gaps) and isinstance(answer.get("photos"), list):
+        photos = list(state.get("photos") or [])
+        merged = list(photos)
+        for photo in answer["photos"]:
+            if isinstance(photo, str) and photo.strip() and photo not in merged:
+                merged.append(photo)
+        if len(merged) > len(photos):
+            updates["photos"] = merged
+    if any(g["field"] == "user_profile" for g in gaps) and isinstance(
+        answer.get("user_profile"), dict
+    ):
+        profile = state.get("user_profile") or {}
+        changed = {
+            k: _normalize(v)
+            for k, v in answer["user_profile"].items()
+            if _normalize(v) is not None
+            and _normalize(v) != _normalize(profile.get(k))
+            and (k != "mgmt_fee_monthly" or _valid_fee(v))
+        }
+        if changed:
+            updates["user_profile"] = {**profile, **changed}
     return updates
 
 
@@ -76,13 +116,20 @@ def build_report(state: SupervisorState, checks: list[CheckResult], pending: lis
     verdict = {"label": "無法判斷", "confidence": 0.0}
     if estimate is not None and asking and not field_of(estimate, "insufficient_sample", False):
         low, high = field_of(estimate, "low"), field_of(estimate, "high")
-        gap = price_gap(asking, low, high)
-        price = {
-            "asking_ntd": asking,
-            "estimate": {"low": low, "point": field_of(estimate, "point"), "high": high},
-            "gap_pct": gap.gap_pct,
-        }
-        verdict = {"label": gap.label, "confidence": field_of(estimate, "confidence", 0.0)}
+        point = field_of(estimate, "point")
+        confidence = field_of(estimate, "confidence") or 0.0
+        try:
+            gap = price_gap(asking, low, high, point, confidence)
+        except (TypeError, ValueError):
+            gap = None  # 估價數值缺漏或不合理：報告照出，只是不判斷開價高低
+        if gap is not None:
+            price = {
+                "asking_ntd": asking,
+                "estimate": {"low": low, "point": point, "high": high},
+                "gap_pct": gap.gap_pct,
+                "point_gap_pct": gap.point_gap_pct,
+            }
+            verdict = {"label": gap.label, "confidence": confidence}
     if low_confidence:
         verdict["low_confidence"] = True
 
@@ -116,11 +163,26 @@ def reporter_node(state: SupervisorState) -> dict:
                 "type": "fill_gaps",
                 "questions": [g["question"] for g in gaps],
                 "gaps": gaps,
-                "resume_format": {"photos": "追加的照片", "user_profile": "例：commute_address"},
+                "resume_format": {
+                    "photos": "追加的照片",
+                    "user_profile": "例：commute_address、mgmt_fee_monthly（元/月，0 代表沒有）",
+                },
             }
         )
-        updates = apply_answer(state, gaps, answer if isinstance(answer, dict) else {})
-        answered = [g for g in gaps if g["field"] in updates]
+        updates = apply_answer(state, gaps, answer)
+        old_profile = state.get("user_profile") or {}
+        new_profile = updates.get("user_profile") or {}
+        answered = [
+            g
+            for g in gaps
+            if g["field"] in updates
+            # 有指定 key 的缺口，只有那個欄位真的變了才算回答
+            and (
+                g["field"] != "user_profile"
+                or "key" not in g
+                or new_profile.get(g["key"]) != old_profile.get(g["key"])
+            )
+        ]
         if answered:
             agents = list(dict.fromkeys(g["agent"] for g in answered))
             return {
@@ -138,6 +200,7 @@ def reporter_node(state: SupervisorState) -> dict:
 
     pending = [c["pending"] for c in checks if "pending" in c]
     pending += [g["question"] for g in gaps]  # 沒補齊的缺口也列入待確認
+    pending = list(dict.fromkeys(pending))  # 不同檢查可能列出同一句，去重
     report = build_report(state, checks, pending)
     return {
         "report": report,

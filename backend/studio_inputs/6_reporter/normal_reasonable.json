@@ -1,5 +1,5 @@
 {
-  "description": "正常輸入：照片入口、開價 9,500 元/月，估價 9,000～9,700（信心 0.62，Critic approve），finance_result 用報告彙整目前讀的提案格式（monthly_cost 含 commute_ntd；此格式與財務精算實際輸出不一致，見 #20 F2）。比較案例與財務數字為手寫假資料。預期：不 interrupt；report.verdict.label = \"開價合理\"、confidence = 0.62，report.price.gap_pct = 0.0，report.flags = []，pending_confirmations = []，rerun_requests = []。",
+  "description": "正常輸入：照片入口、開價 9,500 元/月，估價 9,000～9,700（信心 0.62，Critic approve），finance_result 用財務精算的輸出格式（monthly_cost.net_total_ntd、finance_results[].commute_one_way_minutes、finance_ranking）。比較案例與財務數字為手寫假資料。預期：不 interrupt；report.verdict.label = \"開價合理\"、confidence = 0.62，report.price.gap_pct = 0.0，report.flags = []，pending_confirmations = []，rerun_requests = []。",
   "graph": "6_reporter",
   "issues": [
     "#20 F2"
@@ -197,12 +197,18 @@
     "finance_result": {
       "monthly_cost": {
         "rent_ntd": 9500,
-        "utilities_ntd": 1150,
-        "commute_ntd": 600,
-        "subsidy_ntd": -2000,
-        "total_ntd": 9250
+        "electricity_ntd": 1150,
+        "subsidy_ntd": 2000,
+        "commute_ntd": null,
+        "net_total_ntd": 9250
       },
-      "ranking": [
+      "finance_results": [
+        {
+          "listing_id": "this-listing",
+          "commute_one_way_minutes": 25
+        }
+      ],
+      "finance_ranking": [
         {
           "listing_id": "this-listing",
           "total_ntd": 9250

@@ -1,5 +1,5 @@
 {
-  "description": "邊界：finance_result 是空 dict（目前總控圖的實際情形，#20 F2），但使用者已提供通勤地點。目前行為：check_finance 判為通過，report_checks 出現「每月真實成本已試算」，report.monthly_cost = null 卻沒有任何待確認項目（#22 R2）。修正後預期：「每月真實成本」檢查不通過，pending_confirmations 列入。也可把 finance_result 改成 null 對照（目前就會列入待確認）。",
+  "description": "邊界：finance_result 是空 dict（目前總控圖的實際情形，#20 F2），但使用者已提供通勤地點。預期：「每月真實成本」檢查不通過、不問通勤地址（問了也用不到），pending_confirmations 列入「每月真實成本尚未試算」，report.monthly_cost = null（#22 R2）。把 finance_result 改成 null 結果相同。",
   "graph": "6_reporter",
   "issues": [
     "#22 R2",
@@ -8,7 +8,9 @@
   "offline_invoke": true,
   "offline_expect": {
     "report.monthly_cost": null,
-    "pending_confirmations": []
+    "pending_confirmations": [
+      "每月真實成本尚未試算"
+    ]
   },
   "input": {
     "address": "臺北市文山區萬壽路",

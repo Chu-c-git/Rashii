@@ -8,7 +8,9 @@
   status 為 interrupted 時代表流程停下來等使用者，interrupt 欄位是要問的內容；
   依 interrupt.type 決定要顯示哪種表單、resume 要送什麼：
     - need_input（任務分派）：{"photos": [...], "address": "...", "asking_rent_ntd": 18000}
-    - fill_gaps（報告彙整）：{"photos": [...]} 或 {"user_profile": {...}}；不補就送 {"skip": true}
+    - fill_gaps（報告彙整）：{"photos": [...]} 或 {"user_profile": {...}}
+      （commute_address 通勤地址、mgmt_fee_monthly 管理費元/月且 0 代表沒有，問哪個看 gaps[].key）；
+      不補就送 {"skip": true}
     - need_info／awaiting_confirmation（行程管家）：格式同 /api/schedule 的 resume
   status 為 done 時 report 是最終報告。
 

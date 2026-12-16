@@ -55,7 +55,12 @@ def stub_finance(calls: list, commute_ntd: int | None = 500):
     def run(state) -> dict:
         calls.append(1)
         known = (state.get("user_profile") or {}).get("commute_address")
-        return {"monthly_cost": {"commute_ntd": 500 if known else commute_ntd, "total_ntd": 19840}}
+        # commute_ntd 參數沿用舊名：有值代表通勤已算出（通勤只算時間，改用通勤分鐘數表示）
+        minutes = 25 if known or commute_ntd else None
+        return {
+            "monthly_cost": {"commute_ntd": None, "net_total_ntd": 19840},
+            "finance_results": [{"commute_one_way_minutes": minutes}],
+        }
 
     return run
 
@@ -262,7 +267,7 @@ def test_photo_gap_reruns_estimate_at_most_once():
     g = build(e, f, s, warnings=["請補熱水器照片"])
     config = {"configurable": {"thread_id": "photo"}}
     g.invoke(BASE_INPUT, config)
-    result = g.invoke(Command(resume={"photos": [PHOTO]}), config)
+    result = g.invoke(Command(resume={"photos": [make_photo(size=(41, 30))]}), config)
 
     assert e == [1, 2]  # 第二次估價帶著補上的照片
     assert len(f) == 2  # 估價重跑後，財務跟著重跑

@@ -1,5 +1,5 @@
 {
-  "description": "邊界：同 gaps_skip_r3 的兩個缺口，使用者只回答通勤地點（政大）。預期：resume 後回傳 user_profile.commute_address、rerun_requests = [{agent: \"finance\", …}]、rerun_count = 1，不產生 report（在 6_reporter 單節點圖中流程就此結束；完整主圖才會真的退回財務精算重跑）。注意：#20 F2／FI2 修好前，財務精算收不到這個地址，補了也算不出通勤成本，所以 #22 R2 建議 F2 修好前不要問這題。",
+  "description": "邊界：同 gaps_skip_r3 的兩個缺口，使用者只回答通勤地點（政大）。預期：resume 後回傳 user_profile.commute_address、rerun_requests = [{agent: \"finance\", …}]、rerun_count = 1，不產生 report（在 6_reporter 單節點圖中流程就此結束；完整主圖才會真的退回財務精算重跑）。通勤只算時間：財務結果沒有通勤分鐘數（commute_one_way_minutes = null）且沒有通勤地址時才問；已有地址卻算不出分鐘數則列入待確認、不再追問。",
   "graph": "6_reporter",
   "issues": [
     "#20 FI2",
@@ -197,8 +197,15 @@
     "finance_result": {
       "monthly_cost": {
         "rent_ntd": 9500,
-        "commute_ntd": null
-      }
+        "commute_ntd": null,
+        "net_total_ntd": 9250
+      },
+      "finance_results": [
+        {
+          "listing_id": "this-listing",
+          "commute_one_way_minutes": null
+        }
+      ]
     }
   },
   "resume": [

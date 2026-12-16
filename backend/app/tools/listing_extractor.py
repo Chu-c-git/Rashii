@@ -17,10 +17,12 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from typing import get_args
 
 import httpx
 
-from app.agents.state import Listing
+from app.agents.state import Listing, RoomType
+from app.tools.input_parsing import parse_fee_ntd
 
 # 591 網址：rent.591.com.tw/<id>、rent-detail-<id>.html、手機版 m.591.com.tw/...<id>...
 # 只接受租屋相關網域（rent / m / www / 無子網域），不含 sale.591 等買賣站
@@ -64,6 +66,7 @@ class ParsedListing:
     listing: Listing
     photo_urls: list[str]
     conflicts: list[str]
+    mgmt_fee_monthly: int | None = None  # 管理費（元/月）；0 = 無或已含在租金；None = 刊登未載明
 
 
 def parse_591_id(url: str) -> str | None:
@@ -118,6 +121,32 @@ def _field_after(text: str, label: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
+def _parse_floor(segment: str) -> int | None:
+    """「4F/5F」→ 4；「B1/5F」「B1F/5F」→ -1；頂樓加蓋、整棟等無法解析的回傳 None。"""
+    match = re.fullmatch(r"(B)?(\d+)\s*F?\s*(?:/\s*\d+\s*F?)?", segment.strip(), re.I)
+    if not match:
+        return None
+    number = int(match.group(2))
+    if match.group(1):
+        return -number if number > 0 else None
+    return number if number > 0 else None
+
+
+def _find_floor(text: str) -> int | None:
+    """樓層取自資訊列（「N坪」後面那一格），不看描述裡的自由文字。"""
+    for match in re.finditer(r"\|\s*\d+(?:\.\d+)?\s*坪\s*\|([^|]+)\|", text):
+        floor = _parse_floor(match.group(1))
+        if floor is not None:
+            return floor
+    return None
+
+
+def _parse_age(text: str) -> float | None:
+    """屋齡欄位「55年」→ 55.0；「-」「未提供」等回傳 None。"""
+    match = re.match(r"(\d+(?:\.\d+)?)\s*年", _field_after(text, "屋齡") or "")
+    return float(match.group(1)) if match else None
+
+
 def _dedupe_photos(urls: list[str]) -> list[str]:
     """同一張照片常有多種尺寸版本（!1000x... 與 !fit.1000x...），以檔名去重並保留順序。"""
     seen: set[str] = set()
@@ -135,6 +164,16 @@ def _parse_fees(contain_text: str | None) -> list[str]:
         return []
     items = [p.strip() for p in re.split(r"[、,，/]", contain_text) if p.strip()]
     return [_FEE_ALIASES.get(item, item) for item in items]
+
+
+def _parse_mgmt_fee(text: str) -> int | None:
+    """管理費（元/月）：租金含管理費或寫「無」為 0，「N元/月」為 N，沒寫回傳 None。"""
+    if "管理費" in re.split(r"[、,，/]", _field_after(text, "租金含") or ""):
+        return 0  # 已含在租金裡，不另收
+    raw = _field_after(text, "管理費")
+    if raw is None or raw.startswith("仲介"):
+        return None
+    return parse_fee_ntd(raw)
 
 
 def _parse_service_fee(text: str) -> bool | None:
@@ -207,10 +246,14 @@ def parse_591_html(raw_html: str, source_id: str) -> ParsedListing:
 
     address_match = re.search(r"址[:：]\|([^|]+)\|", text)
     address = address_match.group(1).strip() if address_match else None
-    code_match = re.search(r"\|([^|]+[市縣])\|([^|]+[區鄉鎮市])\|[^|]+\|(R\d+)\|", text)
+    code_match = re.search(r"\|([^|]+[市縣])\|([^|]+[區鄉鎮市])\|([^|]+)\|(R\d+)\|", text)
     if address and code_match and not address.startswith(code_match.group(1)):
         address = code_match.group(1) + address  # 頁面地址常省略縣市，補上以利地理編碼
-    page_code = code_match.group(3) if code_match else f"R{source_id}"
+    page_code = code_match.group(4) if code_match else f"R{source_id}"
+
+    # 房型是麵包屑裡 R 編號前一格；選單與描述也有同樣字眼，所以不搜整頁
+    crumb_room = code_match.group(3).strip() if code_match else None
+    room_type: RoomType | None = crumb_room if crumb_room in get_args(RoomType) else None  # type: ignore[assignment]
 
     if rent is None and address is None:
         raise ListingFetchError("找不到租金與地址，物件可能已下架或 591 頁面格式已改版")
@@ -225,6 +268,9 @@ def parse_591_html(raw_html: str, source_id: str) -> ParsedListing:
         rent_ntd=rent,
         address=address,
         area_ping=area,
+        floor=_find_floor(text),
+        age_years=_parse_age(text),
+        room_type=room_type,
         included_fees=included,
         service_fee=_parse_service_fee(text),
     )
@@ -236,7 +282,12 @@ def parse_591_html(raw_html: str, source_id: str) -> ParsedListing:
         detail_rent=detail_rent,
         detail_area=detail_area,
     )
-    return ParsedListing(listing=listing, photo_urls=photo_urls, conflicts=conflicts)
+    return ParsedListing(
+        listing=listing,
+        photo_urls=photo_urls,
+        conflicts=conflicts,
+        mgmt_fee_monthly=_parse_mgmt_fee(text),
+    )
 
 
 # ---------------------------------------------------------------- 網路存取

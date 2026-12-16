@@ -95,9 +95,9 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 | 情境 | 測什麼 | 預期結果（目前程式） | 對應 issue |
 |---|---|---|---|
 | `normal_photo_entry` | 入口 B：3 張照片＋萬壽路＋開價 9,500 | 不 interrupt；`listing.source="user"`、`rent_ntd=9500`；`task_plan=["estimate","finance"]`；有 Maps 金鑰才有 `location` | — |
-| `photos_only_no_address` | 只有照片 | 不 interrupt，`location=null`（修正後應 interrupt 要地址；resume 是修正後用的答案） | #16 D3 |
+| `photos_only_no_address` | 只有照片 | interrupt 要地址（`fields` 含 `address`）；resume 補地址後 `listing.address` 為該地址，有 Maps 金鑰才有 `location`；查不到則 `data_conflicts` 多一筆地址說明、不再追問 | #16 D3 |
 | `non_591_url_interrupt` | 非 591 網址 | interrupt「目前只支援 591 網址」；resume 補照片＋地址＋開價 7,800 → `listing.rent_ntd=7800` | — |
-| `url_591_user_rent_override` | 591 網址＋使用者開價 18,000 | `listing.rent_ntd` 為 591 開價，使用者值被忽略（修正後應為 18000 並記錄 `data_conflicts`）；需連網且換成在架物件 | #16 P1-7 |
+| `url_591_user_rent_override` | 591 網址＋使用者開價 18,000 | `listing.rent_ntd=18000`（使用者值優先），`data_conflicts` 記錄開價不一致；需連網且換成在架物件 | #16 P1-7 |
 | `invalid_rent_format` | `asking_rent_ntd: "18,000"` | 建 `Listing` 時 ValidationError，節點失敗（修正後應解析或 interrupt） | #16 P1-8 |
 
 ### 1_spatial（輸入 schema：RentState；會呼叫 Gemini）
@@ -105,8 +105,8 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 | 情境 | 測什麼 | 預期結果（目前程式） | 對應 issue | 離線 |
 |---|---|---|---|---|
 | `normal_new_interior` | set_1_new 8 張新裝潢照片（可換 set_2_old 當對照組） | `renovation_level≈新裝潢`；坪數／樓層／電梯常為空，信心不穩，約 15 秒 | #17 S3、S4、#18 N5 | |
-| `listing_area_s3` | 591 入口，listing 寫明 6 坪 | 目前仍由照片猜坪數（修正後 `area_ping=6.0`、信心 1.0） | #17 S3 | |
-| `critic_redo_low_confidence` | 被 Critic 退回，`building_type` 信心 0.40 | 目前 prompt 不含退回意見，信心多半不變（修正後只重看被點名欄位） | #17 N1 | |
+| `listing_area_s3` | 591 入口，listing 寫明 6 坪 | 採用刊登坪數：`area_ping=6.0`、信心 1.0、`source_photos=[]`，warnings 有「採用刊登資料：坪數」 | #17 S3 | |
+| `critic_redo_low_confidence` | 被 Critic 退回，`building_type` 信心 0.40 | prompt 帶入退回意見，只重看被點名欄位（`building_type`），其餘欄位沿用輸入的 features | #17 N1 | |
 | `no_photos` | `photos=[]` | 不呼叫 Gemini，`warnings=["未提供照片，無法進行空間鑑識"]` | — | ✅ |
 | `invalid_photo_data` | 非 base64 字串、缺逗號的 data URL | 兩張都略過、不送 Gemini，`warnings` 說明第 1、2 張無法讀取 | #17 F9（對照） | ✅ |
 
@@ -149,9 +149,9 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 
 | 情境 | 測什麼 | 預期結果（目前程式） | 對應 issue | 離線 |
 |---|---|---|---|---|
-| `normal_two_listings_student` | 兩間資料齊全，一般學生、設籍臺北市 | 雅房第 1、套房第 2，都 `complete` | #20 FI3 | ✅ |
-| `missing_fields_questions` | 只有租金與縣市、房客資料空 | 無法排序（`finance_ranking=[]`），列出問房東／房客的問題 | #20 F2、FI3 | ✅ |
-| `commute_address_fi2` | tenant 帶 `commute_address` | 地址被忽略，通勤成本為佔位值 0 | #20 FI2、F2 | ✅ |
+| `normal_two_listings_student` | 兩間資料齊全，一般學生、設籍臺北市 | 雅房第 1、套房第 2，都 `complete` | — | ✅ |
+| `missing_fields_questions` | 只有租金與縣市、房客資料空 | 無法排序（`finance_ranking=[]`），列出問房東／房客的問題 | #20 F2 | ✅ |
+| `commute_address_fi2` | tenant 帶 `commute_address` | geocode 後算出 `commute_one_way_minutes`（離線無地圖服務時為 null＋說明）；`commute_ntd` 維持 null | #20 FI2、F2 | ✅ |
 | `negative_value_error` | 一間租金 -5000 | 不中斷，該筆進 `finance_unranked`，另一筆正常排序 | — | ✅ |
 | `duplicate_listing_id_error` | listing_id 重複 | `run_finance` 丟 ValueError | #20 F2 | ✅ |
 
@@ -160,22 +160,18 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 | 情境 | 測什麼 | 預期結果（目前程式） | 對應 issue | 離線 |
 |---|---|---|---|---|
 | `normal_reasonable` | 開價 9,500 落在 9,000～9,700 | 不 interrupt，「開價合理」，無 flags、無待確認 | #20 F2（格式） | ✅ |
-| `wide_interval_n4` | 開價 20,000，區間 11,000～35,000、信心 0.2 | 仍判「開價合理」＋`low_confidence`（修正後「資料不足以判斷」、+42.9%） | #22 N4、#19 C3 | ✅ |
-| `empty_finance_r2` | `finance_result={}` 但有通勤地點 | 判「已試算」、無待確認（修正後應列入待確認） | #22 R2、#20 F2 | ✅ |
+| `wide_interval_n4` | 開價 20,000，區間 11,000～35,000、信心 0.2 | 判「資料不足以判斷」＋`low_confidence`，`price.point_gap_pct` = +42.9 | #22 N4、#19 C3 | ✅ |
+| `empty_finance_r2` | `finance_result={}` 但有通勤地點 | 「每月真實成本」不通過，不問通勤地址，列入待確認「每月真實成本尚未試算」 | #22 R2、#20 F2 | ✅ |
 | `gaps_skip_r3` | 補照請求＋缺通勤地點，resume `{"skip": true}` | 不退回，兩題列入待確認 | #22 R3、R2 | ✅ |
 | `gaps_answer_commute` | 同上，resume 只補通勤地點 | `rerun_requests=[finance]`、`rerun_count=1`，不產生 report | #20 FI2、#22 R2 | ✅ |
+| `gaps_answer_mgmt_fee` | 總額只差管理費（補貼未知不擋），resume 管理費 0 | 只問管理費一題；`user_profile.mgmt_fee_monthly=0`、`rerun_requests=[finance]`、`rerun_count=1` | #22 | ✅ |
 
 單節點的 `6_reporter` 只會輸出 `rerun_requests`，不會真的退回其他 Agent；要看退回重跑請用完整主圖 `rashii`。
 
 ## 已知限制
 
-- **5_finance 無法在 Studio 輸入（#20 FI3）**：`dev_graphs.py` 的 `finance_graph` 用 `RentState` 包裝，
-  `listings`／`tenant`／`assumptions` 不在 schema 中會被丟掉，貼進去只會得到空輸出。
-  情境檔仍依 `finance_node` 真正需要的格式製作；修好前的替代測法：
-  `PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --invoke --show`
-  （直接呼叫 `finance_node`，印出完整輸出）。FI3 修好後這些檔案應可直接貼進 Studio。
-- **財務輸出格式與報告不一致（#20 F2）**：`6_reporter` 情境的 `finance_result` 用報告彙整目前讀的提案格式
-  （`monthly_cost.commute_ntd`、`ranking[].total_ntd`），不是 `finance_node` 實際輸出的 `finance_*` 欄位。
+- **`6_reporter` 的 `finance_result` 是精簡版**：只放報告彙整會讀的欄位（`monthly_cost.net_total_ntd`、
+  `finance_results[].commute_one_way_minutes`、`finance_ranking[].total_ntd`），不是 `finance_node` 的完整輸出。
 - **比較案例與財務數字是手寫假資料**：`comparables`、`estimate`、`finance_result` 都是依政大／內湖周邊行情手寫，
   只用來測規則，不代表真實成交。地點與座標是台北市公開地點的近似值。
 - 會呼叫外部服務的圖（0_dispatcher 的 Geocoding／591、1_spatial 的 Gemini、2_market 的 MCP／Supabase、

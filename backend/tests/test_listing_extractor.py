@@ -7,6 +7,7 @@ import pytest
 
 from app.tools.listing_extractor import (
     ListingFetchError,
+    _parse_mgmt_fee,
     download_photos,
     extract_591,
     fetch_591_listing,
@@ -199,3 +200,98 @@ def test_live_591_smoke():
         result = extract_591(match.group(0), client=client)
     assert result.listing.rent_ntd and result.listing.rent_ntd > 0
     assert result.listing.address
+
+
+def _with_age(html: str, age: str) -> str:
+    return html.replace(
+        "</body>", f"<div><span>屋齡</span><span>{age}</span><span>建物坪數</span></div></body>"
+    )
+
+
+def test_parse_floor_age_room_type_from_fixture():
+    listing = parse_591_html(load_html(), "22413225").listing
+    assert listing.floor == 4
+    assert listing.room_type == "分租套房"
+    assert listing.age_years is None  # 固定樣本沒有屋齡欄位
+
+
+@pytest.mark.parametrize(
+    ("floor_text", "expected"),
+    [
+        ("4F/5F ", 4),
+        ("12F/15F", 12),
+        ("1F/1F", 1),
+        ("B1/5F", -1),
+        ("B1F/5F", -1),
+        ("B2/5F", -2),
+        ("頂樓加蓋", None),
+        ("整棟", None),
+        ("", None),
+    ],
+)
+def test_parse_floor_variants(floor_text, expected):
+    page = load_html().replace("4F/5F", floor_text)
+    assert parse_591_html(page, "22413225").listing.floor == expected
+
+
+def test_floor_ignores_free_text_in_description():
+    page = (
+        load_html()
+        .replace("</body>", "<p>屋主說|位於 9F/10F 的房間</p></body>")
+        .replace("4F/5F", "頂樓加蓋")
+    )
+    assert parse_591_html(page, "22413225").listing.floor is None
+
+
+@pytest.mark.parametrize(
+    ("age_text", "expected"),
+    [("55年", 55.0), ("3.5年", 3.5), ("-", None), ("未提供", None), ("", None)],
+)
+def test_parse_age_variants(age_text, expected):
+    page = _with_age(load_html(), age_text)
+    assert parse_591_html(page, "22413225").listing.age_years == expected
+
+
+@pytest.mark.parametrize(
+    ("room", "expected"),
+    [
+        ("整層住家", "整層住家"),
+        ("獨立套房", "獨立套房"),
+        ("雅房", "雅房"),
+        ("車位", None),
+        ("其他", None),
+    ],
+)
+def test_parse_room_type_from_breadcrumb(room, expected):
+    page = load_html().replace("<a>分租套房</a>", f"<a>{room}</a>")
+    assert parse_591_html(page, "22413225").listing.room_type == expected
+
+
+def test_room_type_not_taken_from_elsewhere_on_page():
+    page = (
+        load_html()
+        .replace("<a>分租套房</a>", "<a>車位</a>")
+        .replace("</body>", "<nav>整層住家|獨立套房</nav></body>")
+    )
+    assert parse_591_html(page, "22413225").listing.room_type is None
+
+
+@pytest.mark.parametrize(
+    ("fragment", "expected"),
+    [
+        ("|管理費|無|仲介: 黃小姐|", 0),
+        ("|管理費|2,477元/月|仲介: 黃小姐|", 2477),
+        ("|租金含|管理費|仲介: 高先生|", 0),
+        ("|租金含|水費、管理費|仲介: 高先生|", 0),
+        ("|管理費|511元/月|租金含|水費、網路|", 511),
+        ("|租金含|水費、網路|另有額外費用300元|", None),
+        ("|管理費|仲介: 高先生|", None),
+        ("", None),
+    ],
+)
+def test_parse_mgmt_fee_variants(fragment, expected):
+    assert _parse_mgmt_fee(fragment) == expected
+
+
+def test_mgmt_fee_from_fixture_is_zero():
+    assert parse_591_html(load_html(), "22413225").mgmt_fee_monthly == 0  # 固定樣本：管理費 無

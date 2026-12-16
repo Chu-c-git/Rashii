@@ -12,6 +12,7 @@ from app.agents.llm import get_llm
 from app.agents.market.tool_client import MarketToolError, MarketTools, get_market_tools
 from app.agents.reporter.checks import field_of
 from app.agents.state import Comparable, RentEstimate, RentState
+from app.agents.thresholds import MIN_FEATURE_CONFIDENCE
 from app.tools.real_estate import (
     DEFAULT_START_RINGS,
     MAX_H3_RINGS,
@@ -28,7 +29,6 @@ from app.tools.real_estate import (
 CONFLICT_KEYWORDS = ("租金", "電梯", "坪", "樓層")
 DEFAULT_MONTHS = 12
 RELAXED_MONTHS = 24
-MIN_FEATURE_CONFIDENCE = 0.5
 KNOWN_FEATURE_FIELDS = (
     "building_type",
     "area_ping",

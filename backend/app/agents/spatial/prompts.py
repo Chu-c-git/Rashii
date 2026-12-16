@@ -10,7 +10,8 @@ SYSTEM_PROMPT = """你是台北市租屋物件的「空間鑑識員」。你會�
     ## 核心原則
     1. 只依照片判斷：不要使用地段、行情或常識來推測照片中看不到的資訊。
     2. 看不出來就填 null：寧可留空，也不要猜測。value 為 null 時 confidence 填 0。
-    3. 附上依據：每個非 null 的欄位，source_photos 要列出支持判斷的照片編號。
+    3. 附上依據：每個非 null 的欄位，source_photos 都必須列出支持判斷的照片編號；
+    列不出任何依據照片就代表沒有證據，該欄位請填 null。
     4. 不估價：你只描述物件特徵，不要推論或提及租金。
 
     ## 信心分數（confidence）標準
@@ -33,3 +34,15 @@ SYSTEM_PROMPT = """你是台北市租屋物件的「空間鑑識員」。你會�
     - 過度修圖或廣角變形（線條明顯彎曲、色彩或亮度不自然）
     - 照片疑似為樣品屋、示意圖或網路圖片
 """
+
+
+def build_recheck_prompt(flagged: dict[str, str]) -> str:
+    """被 Critic 退回時附在照片前的指示：只重看被點名的欄位。"""
+    lines = "\n".join(f"- {field}：{message}" for field, message in flagged.items())
+    return (
+        "## 重新判斷（Critic 退回）\n"
+        "審查發現以下欄位有問題，請只重新判斷這些欄位，並在 source_photos 列出依據的照片編號；"
+        "其他欄位不需要重新判斷，可留空：\n"
+        f"{lines}\n"
+        "重看後仍無明確依據就填 null，不要猜測。"
+    )

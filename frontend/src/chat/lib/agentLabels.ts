@@ -23,6 +23,7 @@ export const AGENT_ORDER = Object.keys(AGENTS);
 const AGENT_OF_NODE: Record<string, string> = {
   chat_input: "chat",
   chat_reply: "chat",
+  chat_extract: "chat",
   chat_followup: "chat",
   rashii: "chat",
   dispatcher: "dispatcher",
