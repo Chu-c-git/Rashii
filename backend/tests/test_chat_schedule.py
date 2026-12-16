@@ -450,3 +450,23 @@ def test_reply_for_failure_statuses():
     assert "日期錯" in reply({"status": "invalid_request", "errors": ["日期錯"]})
     assert "取消" in reply({"status": "cancelled"})
     assert "3 次" in reply({"status": "gave_up"})
+
+
+def test_schedule_turn_drops_previous_listing_inputs():
+    """回歸：照片估價 → 排行程 → 貼單筆網址，舊物件的地址與開價不可套到新物件。"""
+    state = {
+        "messages": [
+            HumanMessage("https://rent.591.com.tw/11111111 https://rent.591.com.tw/22222222")
+        ],
+        "report": {"verdict": {}},
+        "address": "臺北市文山區指南路二段64號",
+        "asking_rent_ntd": 15000,
+        "photos": ["data:image/jpeg;base64,x"],
+        "user_profile": {"mgmt_fee_monthly": 500, "commute_address": "政大"},
+    }
+    update = chat_input(state)
+    assert update["chat_mode"] == "schedule"
+    assert update["address"] is None
+    assert update["asking_rent_ntd"] is None
+    assert update["photos"] == []
+    assert update["user_profile"] == {"commute_address": "政大"}

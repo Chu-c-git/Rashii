@@ -184,6 +184,20 @@ def schedule_links(text: str) -> list[dict]:
     return [{"id": i, "url": u} for i, u in links.items()]
 
 
+def clear_listing_inputs(state: ChatState) -> dict:
+    """換物件時要清掉的使用者輸入：舊物件的開價、地址、照片、管理費與頂加不能套到新物件。
+
+    這一輪才附的照片（chat_new_photos）與通勤地點等使用者自己的資料保留。
+    """
+    update: dict = {k: None for k in ("asking_rent_ntd", "address") if state.get(k) is not None}
+    if state.get("photos") and not state.get("chat_new_photos"):
+        update["photos"] = []
+    profile = state.get("user_profile")
+    if profile and any(k in profile for k in LISTING_PROFILE_KEYS):
+        update["user_profile"] = {k: v for k, v in profile.items() if k not in LISTING_PROFILE_KEYS}
+    return update
+
+
 def chat_input(state: ChatState) -> dict:
     """判斷這則訊息要排行程、重新分析還是追問；重新分析時取出 591 網址並重置上一輪的輸出。"""
     text = last_human_text(state.get("messages"))
@@ -192,6 +206,8 @@ def chat_input(state: ChatState) -> dict:
     if len(links) >= 2:  # 兩間以上：只排行程，不估價；單筆網址與照片照舊
         return {
             **RESET_FIELDS,
+            # 行程會清掉 report，之後貼單筆網址時就看不出換了物件，所以在這裡先清舊物件的輸入
+            **clear_listing_inputs(state),
             "chat_mode": "schedule",
             "chat_schedule_turn": True,
             "chat_new_photos": False,
@@ -223,17 +239,7 @@ def chat_input(state: ChatState) -> dict:
         # 排行程的輪次不寫 listing_url，所以這裡比的是「上一次估價」的網址，不會被行程干擾
         changed = match.group(0) != state.get("listing_url")
         if changed and (state.get("report") or state.get("listing_url")):
-            for key in ("asking_rent_ntd", "address"):
-                if state.get(key) is not None:
-                    update[key] = None
-            if state.get("photos") and not state.get("chat_new_photos"):
-                update["photos"] = []
-            # 舊物件的管理費、頂加不能蓋過新物件的 591 值；通勤地點等使用者自己的資料保留
-            profile = state.get("user_profile")
-            if profile and any(k in profile for k in LISTING_PROFILE_KEYS):
-                update["user_profile"] = {
-                    k: v for k, v in profile.items() if k not in LISTING_PROFILE_KEYS
-                }
+            update.update(clear_listing_inputs(state))
     return update
 
 
