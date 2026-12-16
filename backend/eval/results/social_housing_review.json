@@ -1,0 +1,19 @@
+{
+  "reviewed_at": "2026-12-17, before any arm results were produced",
+  "method": "fetched each public 591 page once with the repo's own httpx fetcher (the Chrome tool was not available to this agent) and read the visible text",
+  "decisions": {
+    "R22485223": {
+      "social_housing": false,
+      "evidence": "Ad title and tags say 可入籍租補報稅 / 租金補貼 (tenant may apply for the rental subsidy). 包租代管 only appears in the broker's boilerplate inviting landlords to entrust their units. Private 3-room apartment at 34,999 NTD/month; no social-housing programme text."
+    },
+    "R22482700": {
+      "social_housing": true,
+      "evidence": "Tags include 社會住宅; ad body says 依住都中心社會住宅包租代管計畫專案核定申請條件 with income and no-home-ownership eligibility rules. This is a social-housing leased-and-managed programme unit, whose rent is below market."
+    },
+    "R22404550": {
+      "social_housing": false,
+      "evidence": "Title and tags say 可租補 (rental subsidy eligible). 包租代管 appears only as the broker company type (經紀業: 包租代管); no 社會住宅 tag and no programme eligibility text. Ordinary 分租套房 at 19,000 NTD/month."
+    }
+  },
+  "sensitivity_exclude": ["R22482700"]
+}
