@@ -185,6 +185,25 @@ def cmd_summary(args) -> int:
     return 0
 
 
+def cmd_behavior(args) -> int:
+    from eval.arms import QuotaStop
+    from eval.behavior import run as behavior
+
+    try:
+        behavior.run_all(args.cases, use_cache=not args.no_cache)
+    except QuotaStop as exc:
+        print("停止：", exc, file=sys.stderr)
+        return 2
+    return 0
+
+
+def cmd_behavior_summary(args) -> int:
+    from eval.behavior import run as behavior
+
+    behavior.write_results(behavior.aggregate())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="eval")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -211,6 +230,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("summary")
     p.add_argument("--exclude", nargs="*", help="敏感度分析要排除的物件")
     p.set_defaults(fn=cmd_summary)
+    p = sub.add_parser("behavior", help="黃金資料集的行為檢查（Single Agent 15 + End to End 5）")
+    p.add_argument("cases", nargs="*", help="案例代號，例如 D-01 S-01 E-03；不指定就全跑")
+    p.add_argument("--no-cache", action="store_true", help="忽略已存的執行結果，重新跑")
+    p.set_defaults(fn=cmd_behavior)
+    sub.add_parser("behavior-summary").set_defaults(fn=cmd_behavior_summary)
     args = parser.parse_args(argv)
     return args.fn(args)
 

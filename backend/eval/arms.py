@@ -21,10 +21,12 @@ from app.agents.market.graph import market_graph
 from app.agents.spatial.node import spatial_node
 from app.agents.state import PropertyFeatures
 from app.tools.maps import get_maps_client
+from app.tools.photo import prepare_photo
 from eval import calls
 from eval.dataset import EvalListing, ListingInputs, cache_dir, load_photo_data_urls
 from eval.metrics import Estimate
 
+_stopped = False
 BACKOFF_SECONDS = (30, 60, 120)  # 遇到 429 時的等待秒數；仍失敗就停止整個實驗
 
 
@@ -89,18 +91,39 @@ class Cache:
 
 
 def _is_quota_error(text: str) -> bool:
+    """429、503、「高需求」等暫時性錯誤：不是模型的答案，不能存進快取，要等一下再試。"""
     low = text.lower()
-    return "429" in low or "resource_exhausted" in low or "用量超過" in text
+    return (
+        any(
+            k in low
+            for k in (
+                "429",
+                "resource_exhausted",
+                "503",
+                "unavailable",
+                "high demand",
+                "timeout",
+                "timed out",
+                "deadline",
+            )
+        )
+        or "用量超過" in text
+        or "逾時" in text
+    )
 
 
 def with_backoff(fn, is_quota_failure):
     """fn() 回傳結果；is_quota_failure(result) 為真就等待後重試，用完重試次數丟 QuotaStop。"""
+    global _stopped
+    if _stopped:
+        raise QuotaStop("先前已因 Gemini 持續失敗而停止；不再呼叫")
     for wait in (*BACKOFF_SECONDS, None):
         result = fn()
         if not is_quota_failure(result):
             return result
         if wait is None:
-            raise QuotaStop("Gemini 持續回報 429／配額不足，已停止；請稍後再續跑")
+            _stopped = True  # 之後的物件一律直接略過，避免繼續打 API
+            raise QuotaStop("Gemini 持續回報 429／503／逾時，已停止；請稍後再續跑")
         time.sleep(wait)
 
 
@@ -135,7 +158,7 @@ def get_spatial(listing: EvalListing, cache: Cache) -> dict:
             features = spatial_node(state)["features"]
         return features, time.perf_counter() - started
 
-    features, seconds = with_backoff(run, lambda r: any(_is_quota_error(w) for w in r[0].warnings))
+    features, seconds = with_backoff(run, lambda r: any("未能分析照片" in w for w in r[0].warnings))
     record = {"features": features.model_dump(mode="json"), "latency_s": round(seconds, 2)}
     cache.put("spatial", key, record)
     return record
@@ -169,7 +192,8 @@ def get_baseline(listing: EvalListing, cache: Cache) -> dict:
         return hit
     inputs = listing.inputs
     content = [{"type": "text", "text": baseline_prompt(inputs)}]
-    for i, url in enumerate(load_photo_data_urls(inputs)):
+    # 與空間鑑識相同的縮圖（長邊 1024 px），讓 A 與 B/C 看到同樣解析度的照片
+    for i, url in enumerate(prepare_photo(u) for u in load_photo_data_urls(inputs)):
         content += [
             {"type": "text", "text": f"照片 {i}："},
             {"type": "image_url", "image_url": url},
