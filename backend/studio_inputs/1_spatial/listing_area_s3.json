@@ -1,5 +1,5 @@
 {
-  "description": "邊界：591 入口，listing 已寫明 6 坪（#17 S3）。目前行為：spatial_node 不讀 listing，area_ping 仍由照片猜（常為 null 或與 6 不同）。修正後預期：features.area_ping.value = 6.0、confidence = 1.0、source_photos = []，warnings 註明「採用刊登資料」。會呼叫 Gemini。",
+  "description": "邊界：591 入口，listing 已寫明 6 坪（#17 S3）。預期：spatial_node 採用刊登資料，features.area_ping.value = 6.0、confidence = 1.0、source_photos = []，warnings 註明「採用刊登資料：坪數」；其餘欄位仍由照片判斷（temperature 0）。會呼叫 Gemini。",
   "graph": "1_spatial",
   "issues": [
     "#17 S3"

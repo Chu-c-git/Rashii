@@ -5,7 +5,7 @@ from app.agents.llm import get_llm
 from app.agents.reporter.checks import check_photo_requests
 from app.agents.spatial.node import normalize_photos, spatial_node
 from app.agents.spatial.prompts import SYSTEM_PROMPT
-from app.agents.state import CriticIssue, FieldEvidence, PropertyFeatures
+from app.agents.state import CriticIssue, FieldEvidence, Listing, PropertyFeatures
 from app.config import Settings
 from tests.conftest import make_photo
 
@@ -108,7 +108,7 @@ def test_llm_failure_degrades_to_empty_features(monkeypatch, error, reason):
         def invoke(self, messages):
             raise error
 
-    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda: BrokenLLM(None))
+    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda *a, **k: BrokenLLM(None))
     features = spatial_node({"photos": PHOTOS})["features"]
     assert features.building_type.value is None
     assert reason in features.warnings[0]
@@ -117,7 +117,7 @@ def test_llm_failure_degrades_to_empty_features(monkeypatch, error, reason):
 
 
 def test_llm_returns_none_degrades(monkeypatch):
-    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda: FakeLLM(None))
+    monkeypatch.setattr("app.agents.spatial.node.get_llm", lambda *a, **k: FakeLLM(None))
     assert spatial_node({"photos": PHOTOS})["features"].warnings
 
 
@@ -238,3 +238,81 @@ def test_recheck_returns_none_keeps_previous(monkeypatch):
     )
     assert features.building_type == prev.building_type
     assert check_photo_requests(features) == []
+
+
+# --- S3：採用刊登資料、temperature 0 ---
+
+
+def run_with_listing(monkeypatch, listing, photos=PHOTOS, llm=None, **state):
+    fake = llm or FakeLLM(result=rerun_result())
+    calls = []
+
+    def fake_get_llm(*args, **kwargs):
+        calls.append(kwargs)
+        return fake
+
+    monkeypatch.setattr("app.agents.spatial.node.get_llm", fake_get_llm)
+    out = spatial_node({"photos": photos, "listing": listing, **state})
+    return out["features"], calls
+
+
+def test_uses_temperature_zero(monkeypatch):
+    _, calls = run_with_listing(monkeypatch, None)
+    assert calls == [{"temperature": 0}]
+
+
+def test_listing_values_override_photo_guess(monkeypatch):
+    listing = Listing(source="591", area_ping=6.0, floor=3)
+    features, _ = run_with_listing(monkeypatch, listing)
+    assert features.area_ping.value == 6.0
+    assert (features.area_ping.confidence, features.area_ping.source_photos) == (1.0, [])
+    assert features.housing_floor.value == 3 and features.housing_floor.confidence == 1.0
+    assert features.warnings.count("採用刊登資料：坪數、樓層") == 1
+    assert features.building_type.value == "電梯大樓"  # 其他欄位仍來自照片
+    assert check_photo_requests(features) == []
+
+
+def test_listing_dict_names_only_fields_used(monkeypatch):
+    features, _ = run_with_listing(monkeypatch, {"source": "591", "area_ping": 6.0})
+    assert features.area_ping.value == 6.0
+    assert features.warnings[-1] == "採用刊登資料：坪數"
+    assert features.housing_floor.value is None
+
+
+def test_null_listing_values_do_not_override(monkeypatch):
+    features, _ = run_with_listing(monkeypatch, Listing(source="user", area_ping=None, floor=None))
+    assert features.area_ping.value == 30.0  # 照片的結果不被 None 蓋掉
+    assert not any("採用刊登資料" in w for w in features.warnings)
+
+
+def test_listing_applies_when_gemini_fails(monkeypatch):
+    class BrokenLLM(FakeLLM):
+        def invoke(self, messages):
+            raise TimeoutError("timed out")
+
+    features, _ = run_with_listing(
+        monkeypatch, Listing(source="591", area_ping=6.0), llm=BrokenLLM(None)
+    )
+    assert features.area_ping.value == 6.0
+    assert "採用刊登資料：坪數" in features.warnings
+    assert check_photo_requests(features)  # 照片分析失敗的重試請求仍在
+
+
+def test_listing_applies_without_usable_photos(monkeypatch):
+    for photos in ([], ["not_base64!!"]):
+        features, _ = run_with_listing(monkeypatch, Listing(source="591", floor=5), photos=photos)
+        assert features.housing_floor.value == 5
+        assert features.warnings[-1] == "採用刊登資料：樓層"
+
+
+def test_listing_warning_not_duplicated_on_recheck(monkeypatch):
+    listing = Listing(source="591", area_ping=6.0)
+    first, _ = run_with_listing(monkeypatch, listing)
+    features, _ = run_with_listing(
+        monkeypatch,
+        listing,
+        features=first,
+        critic_feedback=[flagged("area_ping")],
+    )
+    assert features.area_ping.value == 6.0  # 被點名重看也不會蓋掉刊登值
+    assert features.warnings.count("採用刊登資料：坪數") == 1

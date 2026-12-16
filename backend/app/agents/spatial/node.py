@@ -7,7 +7,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.llm import get_llm
 from app.agents.spatial.prompts import SYSTEM_PROMPT, build_recheck_prompt
-from app.agents.state import PropertyFeatures, RentState
+from app.agents.state import FieldEvidence, Listing, PropertyFeatures, RentState
 from app.tools.photo import PhotoError, prepare_photo
 
 logger = logging.getLogger(__name__)
@@ -111,8 +111,37 @@ def keep_previous(previous: PropertyFeatures, reason: str, fields: list[str]) ->
     return previous.model_copy(update={"warnings": _merge_warnings(previous.warnings, [warning])})
 
 
+LISTING_WARNING_PREFIX = "採用刊登資料"
+
+
+def apply_listing(features: PropertyFeatures, listing: Listing | dict | None) -> PropertyFeatures:
+    """刊登資料已寫明的坪數、樓層直接採用（信心 1.0、不需照片），優先於照片推估。
+
+    警告只列出實際採用的欄位，且不含補照關鍵字；已有的同類警告會先移除，避免重複。
+    """
+    if isinstance(listing, dict):
+        listing = Listing.model_validate(listing)
+    if listing is None:
+        return features
+    update: dict = {}
+    used: list[str] = []
+    if listing.area_ping is not None:
+        update["area_ping"] = FieldEvidence[float](value=listing.area_ping, confidence=1.0)
+        used.append("坪數")
+    if listing.floor is not None:
+        update["housing_floor"] = FieldEvidence[int](value=listing.floor, confidence=1.0)
+        used.append("樓層")
+    if not used:
+        return features
+    kept = [w for w in features.warnings if not w.startswith(LISTING_WARNING_PREFIX)]
+    update["warnings"] = [*kept, f"{LISTING_WARNING_PREFIX}：{'、'.join(used)}"]
+    return features.model_copy(update=update)
+
+
 def spatial_node(state: RentState) -> dict:
     """空間鑑識：呼叫 Gemini 看照片，回傳結構化的物件特徵。
+
+    刊登資料（listing）的坪數、樓層優先於照片推估；所有回傳路徑（含 Gemini 失敗）都會套用。
 
     被 Critic 退回時（critic_feedback 有 target == "features" 的項目），
     只重看被點名的欄位，其餘沿用上一輪 features。
@@ -121,6 +150,11 @@ def spatial_node(state: RentState) -> dict:
       - 信心不足的欄位重看照片，最多 3 輪；仍不足就產生補件請求
       - 迴圈可以寫成這個 Agent 自己的 subgraph
     """
+    features = _analyze_state(state)
+    return {"features": apply_listing(features, state.get("listing"))}
+
+
+def _analyze_state(state: RentState) -> PropertyFeatures:
     photos = normalize_photos(state.get("photos") or [])
     previous = state.get("features")
     if isinstance(previous, dict):
@@ -130,20 +164,18 @@ def spatial_node(state: RentState) -> dict:
 
     if not photos:
         if fields:
-            return {"features": keep_previous(previous, "未提供照片", fields)}
-        return {"features": PropertyFeatures(warnings=["未提供照片，無法進行空間鑑識"])}
+            return keep_previous(previous, "未提供照片", fields)
+        return PropertyFeatures(warnings=["未提供照片，無法進行空間鑑識"])
 
     content, rejected = build_photo_content(photos)
     photo_warnings = rejected_photo_warnings(rejected)
     if not content:  # 沒有任何一張能用，不必呼叫 Gemini
         if fields:
             kept = keep_previous(previous, "沒有可用的照片", fields)
-            return {
-                "features": kept.model_copy(
-                    update={"warnings": _merge_warnings(photo_warnings, kept.warnings)}
-                )
-            }
-        return {"features": PropertyFeatures(warnings=photo_warnings)}
+            return kept.model_copy(
+                update={"warnings": _merge_warnings(photo_warnings, kept.warnings)}
+            )
+        return PropertyFeatures(warnings=photo_warnings)
 
     if fields:
         content = [{"type": "text", "text": build_recheck_prompt(flagged)}, *content]
@@ -161,13 +193,13 @@ def spatial_node(state: RentState) -> dict:
         features = features.model_copy(
             update={"warnings": _merge_warnings(photo_warnings, features.warnings)}
         )
-    return {"features": features}
+    return features
 
 
 def analyze_photos(content: list[dict]) -> PropertyFeatures | str:
     """呼叫 Gemini；成功回傳特徵，失敗回傳給使用者看的失敗原因，不丟例外。"""
     messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=content)]
-    llm = get_llm().with_structured_output(PropertyFeatures)
+    llm = get_llm(temperature=0).with_structured_output(PropertyFeatures)
     try:
         features = llm.invoke(messages)
     except Exception as e:  # 逾時、429、結構化輸出解析失敗的例外型別各不相同，一律降級
