@@ -1,5 +1,6 @@
 import { Bell, ChevronDown, Compass, Menu } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
+import { isDebugMode } from "../chat/lib/debugMode";
 import type { View } from "./data";
 import LandingView from "./views/LandingView";
 import "./prototype.css";
@@ -12,7 +13,7 @@ const ChatView = lazy(() => import("../chat/ChatView"));
  * 暫時版本：頁面切換用 state，不經過 router；資料都是 data.ts 的假資料。
  */
 export default function PrototypeApp() {
-  const [view, setView] = useState<View>("landing");
+  const [view, setView] = useState<View>(isDebugMode() ? "chat" : "landing");
   const [menuOpen, setMenuOpen] = useState(false);
 
   const navigate = (next: View) => {

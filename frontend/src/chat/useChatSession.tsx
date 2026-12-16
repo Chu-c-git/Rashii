@@ -1,0 +1,133 @@
+import type { Interrupt } from "@ag-ui/client";
+import { useAgent, useCopilotKit, useInterrupt } from "@copilotkit/react-core/v2";
+import { useEffect, useRef, useState } from "react";
+import InterruptForm from "./components/InterruptForm";
+import type { InterruptPayload, PhotoDataUrl } from "./types";
+import { useAgentRun } from "./useAgentRun";
+
+/** 訊息內容可能是字串或多段內容，只取文字 */
+export function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((part) => (part?.type === "text" ? part.text : "")).join("");
+}
+
+/** interrupt 內容：標準 interrupt 取 metadata.langgraph.raw（reason 只是顯示文字）；legacy 事件的 value 是 JSON 字串 */
+function interruptPayload(
+  interrupt: Interrupt | null,
+  legacyValue: unknown,
+): InterruptPayload | null {
+  const raw = interrupt ? (interrupt.metadata?.langgraph as { raw?: unknown })?.raw : legacyValue;
+  if (typeof raw !== "string") return (raw as InterruptPayload) ?? null;
+  try {
+    return JSON.parse(raw) as InterruptPayload;
+  } catch {
+    return null;
+  }
+}
+
+/** reporter 會 append 一則 JSON 字串的 AIMessage（給程式讀），不顯示；除錯面板看得到 */
+function isJsonObject(text: string): boolean {
+  try {
+    return /^[{[]/.test(text.trim()) && !!JSON.parse(text);
+  } catch {
+    return false;
+  }
+}
+
+/** send 的覆寫參數：示範對話等程式端送出時直接帶入，不經過輸入框 */
+export interface SendOverride {
+  text?: string;
+  photos?: PhotoDataUrl[];
+}
+
+/** 一般版與除錯版共用的對話邏輯：訊息、送出、interrupt、執行、開新對話 */
+export function useChatSession(agentId: string) {
+  const { agent } = useAgent({ agentId });
+  const { copilotkit } = useCopilotKit();
+  const { steps, events, clearEvents, clearAll } = useAgentRun(agent);
+  const [text, setText] = useState("");
+  const [photos, setPhotos] = useState<PhotoDataUrl[]>([]);
+  const [error, setError] = useState("");
+  const endRef = useRef<HTMLDivElement>(null);
+  const running = agent.isRunning;
+
+  // 大括號不可省：新版瀏覽器的 scrollIntoView 會回傳 Promise，被 React 當成 cleanup 會整頁崩潰
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [agent.messages, running]);
+
+  const run = () =>
+    copilotkit.runAgent({ agent }).catch((e: Error) => setError(`執行失敗：${e.message}`));
+
+  const interruptElement = useInterrupt({
+    agentId,
+    renderInChat: false,
+    render: ({ event, interrupt, resolve }) => {
+      const payload = interruptPayload(interrupt, event.value);
+      return payload ? (
+        <InterruptForm
+          payload={payload}
+          disabled={running}
+          onResolve={(answer) => {
+            setError("");
+            resolve(answer).catch((e: Error) => setError(`執行失敗：${e.message}`));
+          }}
+        />
+      ) : (
+        <pre className="chat-error">無法解析 interrupt 內容：{JSON.stringify(event.value)}</pre>
+      );
+    },
+  });
+
+  /** 不帶參數時送出輸入框的文字與照片；帶 override 時只送指定內容，輸入框保持原樣 */
+  const send = (override?: SendOverride) => {
+    const content = (override?.text ?? text).trim();
+    const pics = override?.photos ?? (override ? [] : photos);
+    if (!content || running) return;
+    setError("");
+    // 照片放進 state.photos；chat_new_photos 告訴 chat_input 這次要重新分析（否則視為追問）
+    if (pics.length) agent.setState({ ...agent.state, photos: pics, chat_new_photos: true });
+    agent.addMessage({ id: crypto.randomUUID(), role: "user", content });
+    if (!override) {
+      setText("");
+      setPhotos([]);
+    }
+    void run();
+  };
+
+  const newThread = () => {
+    agent.abortRun();
+    agent.threadId = crypto.randomUUID();
+    agent.setMessages([]);
+    agent.setState({});
+    clearAll();
+    setError("");
+  };
+
+  const messages = agent.messages.filter(
+    (m) =>
+      (m.role === "user" || m.role === "assistant") &&
+      !(m.role === "assistant" && isJsonObject(textOf(m.content))),
+  );
+
+  return {
+    agent,
+    messages,
+    steps,
+    events,
+    clearEvents,
+    running,
+    error,
+    setError,
+    text,
+    setText,
+    photos,
+    setPhotos,
+    endRef,
+    interruptElement,
+    run,
+    send,
+    newThread,
+  };
+}
