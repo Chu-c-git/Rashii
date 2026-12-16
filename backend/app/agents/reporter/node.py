@@ -76,13 +76,20 @@ def build_report(state: SupervisorState, checks: list[CheckResult], pending: lis
     verdict = {"label": "無法判斷", "confidence": 0.0}
     if estimate is not None and asking and not field_of(estimate, "insufficient_sample", False):
         low, high = field_of(estimate, "low"), field_of(estimate, "high")
-        gap = price_gap(asking, low, high)
-        price = {
-            "asking_ntd": asking,
-            "estimate": {"low": low, "point": field_of(estimate, "point"), "high": high},
-            "gap_pct": gap.gap_pct,
-        }
-        verdict = {"label": gap.label, "confidence": field_of(estimate, "confidence", 0.0)}
+        point = field_of(estimate, "point")
+        confidence = field_of(estimate, "confidence") or 0.0
+        try:
+            gap = price_gap(asking, low, high, point, confidence)
+        except (TypeError, ValueError):
+            gap = None  # 估價數值缺漏或不合理：報告照出，只是不判斷開價高低
+        if gap is not None:
+            price = {
+                "asking_ntd": asking,
+                "estimate": {"low": low, "point": point, "high": high},
+                "gap_pct": gap.gap_pct,
+                "point_gap_pct": gap.point_gap_pct,
+            }
+            verdict = {"label": gap.label, "confidence": confidence}
     if low_confidence:
         verdict["low_confidence"] = True
 

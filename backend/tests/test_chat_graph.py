@@ -23,6 +23,7 @@ REPORT = {
         "asking_ntd": 19000,
         "estimate": {"low": 15000, "point": 16500, "high": 18000},
         "gap_pct": 15.2,
+        "point_gap_pct": 15.2,
     },
     "monthly_cost": {"net_total_ntd": 21000},
 }
@@ -133,9 +134,26 @@ def test_chat_input_new_url_or_photos_starts_new_analysis():
 def test_price_line_in_range_and_out_of_range():
     in_range = {"price": {"asking_ntd": 26000, "estimate": {"high": 45200}, "gap_pct": 0.0}}
     assert price_line(in_range) == "- 開價落在估價區間內"
-    assert price_line(REPORT) == "- 開價高於區間上限 15.2%"
+    assert price_line(REPORT) == "- 開價高於區間上限 15.2%（比估價中位數高 15.2%）"
     low = {"price": {"asking_ntd": 9000, "estimate": {"high": 18000}, "gap_pct": 10.0}}
     assert price_line(low) == "- 開價低於區間下限 10.0%"
+
+
+def test_price_line_insufficient_does_not_imply_price_is_fine():
+    report = {
+        "verdict": {"label": "資料不足以判斷"},
+        "price": {
+            "asking_ntd": 20000,
+            "estimate": {"low": 11000, "point": 13999, "high": 35000},
+            "gap_pct": 0.0,
+            "point_gap_pct": 42.9,
+        },
+    }
+    line = price_line(report)
+    assert "比估價中位數高 42.9%" in line
+    assert "落在估價區間內" not in line
+    below = {**report, "price": {**report["price"], "point_gap_pct": -10.0}}
+    assert "比估價中位數低 10.0%" in price_line(below)
 
 
 def test_followup_context_excludes_photos():

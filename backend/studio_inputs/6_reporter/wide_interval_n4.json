@@ -1,5 +1,5 @@
 {
-  "description": "邊界：重現 591 實測（內湖 6 坪分租套房）——開價 20,000，估價 11,000／13,999／35,000、信心 0.2，Critic escalate；另有一筆刊登資料矛盾（比較案例為手寫假資料）。目前行為：report.verdict.label = \"開價合理\"（只看開價是否落在區間內），verdict.low_confidence = true，gap_pct = 0.0（#22 N4）；flags 含「估價可信度」與「刊登資料矛盾」，pending_confirmations 有「向房東確認：…」。修正後預期：label 為「資料不足以判斷」，並回報開價比點估計高 +42.9%。",
+  "description": "邊界：重現 591 實測（內湖 6 坪分租套房）——開價 20,000，估價 11,000／13,999／35,000、信心 0.2，Critic escalate；另有一筆刊登資料矛盾（比較案例為手寫假資料）。報告：report.verdict.label = \"資料不足以判斷\"（信心 0.2、區間寬度超過點估計 30%，不因開價落在區間內就判合理），verdict.low_confidence = true，gap_pct = 0.0，point_gap_pct = 42.9（開價比點估計高 42.9%，#22 N4）；flags 含「估價可信度」與「刊登資料矛盾」，pending_confirmations 有「向房東確認：…」。修正後預期：label 為「資料不足以判斷」，並回報開價比點估計高 +42.9%。",
   "graph": "6_reporter",
   "issues": [
     "#22 N4",
@@ -7,9 +7,10 @@
   ],
   "offline_invoke": true,
   "offline_expect": {
-    "report.verdict.label": "開價合理",
+    "report.verdict.label": "資料不足以判斷",
     "report.verdict.low_confidence": true,
-    "report.price.gap_pct": 0.0
+    "report.price.gap_pct": 0.0,
+    "report.price.point_gap_pct": 42.9
   },
   "input": {
     "address": "臺北市內湖區內湖路二段",

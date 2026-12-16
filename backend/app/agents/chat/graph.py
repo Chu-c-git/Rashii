@@ -124,14 +124,29 @@ def route_after_input(state: ChatState) -> str:
 
 
 def price_line(report: dict) -> str | None:
-    """開價與估價區間的比較；gap_pct 是「超出區間」的百分比，落在區間內為 0。"""
+    """開價與估價的比較；gap_pct 是「超出區間」的百分比，落在區間內為 0。
+
+    point_gap_pct 是相對點估計的差距；判斷為「資料不足以判斷」時，不說開價在區間內就沒問題。
+    """
     price = report.get("price")
     if not price:
         return None
+    point_gap = price.get("point_gap_pct")
+    point_text = None
+    if point_gap is not None:
+        side = "高" if point_gap > 0 else "低"
+        point_text = (
+            "與估價中位數相同" if point_gap == 0 else f"比估價中位數{side} {abs(point_gap):.1f}%"
+        )
+    if (report.get("verdict") or {}).get("label") == "資料不足以判斷":
+        note = "（估價區間過寬或信心不足，不判斷開價高低）"
+        return f"- {point_text or '開價與估價的差距無法判斷'}{note}"
     if price["gap_pct"] == 0:
-        return "- 開價落在估價區間內"
-    side = "高於區間上限" if price["asking_ntd"] > price["estimate"]["high"] else "低於區間下限"
-    return f"- 開價{side} {price['gap_pct']:.1f}%"
+        line = "- 開價落在估價區間內"
+    else:
+        side = "高於區間上限" if price["asking_ntd"] > price["estimate"]["high"] else "低於區間下限"
+        line = f"- 開價{side} {price['gap_pct']:.1f}%"
+    return f"{line}（{point_text}）" if point_text else line
 
 
 def chat_reply(state: ChatState) -> dict:

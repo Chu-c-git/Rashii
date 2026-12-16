@@ -160,7 +160,7 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 | 情境 | 測什麼 | 預期結果（目前程式） | 對應 issue | 離線 |
 |---|---|---|---|---|
 | `normal_reasonable` | 開價 9,500 落在 9,000～9,700 | 不 interrupt，「開價合理」，無 flags、無待確認 | #20 F2（格式） | ✅ |
-| `wide_interval_n4` | 開價 20,000，區間 11,000～35,000、信心 0.2 | 仍判「開價合理」＋`low_confidence`（修正後「資料不足以判斷」、+42.9%） | #22 N4、#19 C3 | ✅ |
+| `wide_interval_n4` | 開價 20,000，區間 11,000～35,000、信心 0.2 | 判「資料不足以判斷」＋`low_confidence`，`price.point_gap_pct` = +42.9 | #22 N4、#19 C3 | ✅ |
 | `empty_finance_r2` | `finance_result={}` 但有通勤地點 | 判「已試算」、無待確認（修正後應列入待確認） | #22 R2、#20 F2 | ✅ |
 | `gaps_skip_r3` | 補照請求＋缺通勤地點，resume `{"skip": true}` | 不退回，兩題列入待確認 | #22 R3、R2 | ✅ |
 | `gaps_answer_commute` | 同上，resume 只補通勤地點 | `rerun_requests=[finance]`、`rerun_count=1`，不產生 report | #20 FI2、#22 R2 | ✅ |
