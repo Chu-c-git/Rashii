@@ -33,7 +33,11 @@ $e = "-e","MCP_URL=http://localhost:8101/mcp","-e","PYTHONUTF8=1"
 docker compose exec @e backend python -m eval.cli check
 ```
 
-`check` 全部要是 `[OK]` 才往下。評估跑完後，用 `docker compose exec backend sh -c "..."` 找到 `mcp-serve` 的程序並結束它（容器內沒有 `ps`、`kill` 指令，可讀 `/proc/*/cmdline` 找 PID，再用 `sh -c "kill <pid>"`）。
+`check` 全部要是 `[OK]` 才往下。評估跑完後，用下面的指令結束自己啟動的 MCP（不影響 `rashii-mcp` 容器）：
+
+```powershell
+docker compose exec backend python -c "import glob,os; [os.kill(int(p.split('/')[2]),15) for p in glob.glob('/proc/[0-9]*/cmdline') if b'mcp-serve' in open(p,'rb').read() and p.split('/')[2]!=str(os.getpid())]"
+```
 
 ## 照片會去哪裡（隱私）
 

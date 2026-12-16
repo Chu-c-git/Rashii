@@ -30,7 +30,7 @@
 ### 能說什麼、不能說什麼
 
 - **A vs B**：信賴區間不含 0，B 的誤差較低；在這 30 筆上，加入空間分析與行情資料有幫助。
-- **B vs C（Critic 的效果）**：**資料不支持「Critic 讓估價更準」**。差距只有 0.08 個百分點，信賴區間跨過 0。原因很單純：30 筆裡 Critic 只退回 4 筆（R22409223、R22410141、R22429325、R22513243），全部是 `high_dispersion`。和 B 比，區間變小 1 筆、不變 2 筆、變大 1 筆。C 第一輪的行情估價與 B 在 30/30 筆相同（所以沒有被 Critic 改動的物件完全一樣）。n 太小，無法判斷 Critic 好或不好。
+- **B vs C（Critic 的效果）**：**資料不支持「Critic 讓估價更準」**。差距只有 0.08 個百分點，信賴區間跨過 0。原因很單純：30 筆裡 Critic 只退回 4 筆（R22409223、R22410141、R22429325、R22513243），全部是 `high_dispersion`。和 B 比，點估計的**絕對誤差**變小 1 筆（R22409223）、不變 2 筆、變大 1 筆（R22513243）。C 第一輪的行情估價與 B 在 30/30 筆相同（所以沒有被 Critic 改動的物件完全一樣）。n 太小，無法判斷 Critic 好或不好。
 - R22409223 在第 2 輪核准；其他 3 筆升級（escalate）。沒有發生 `redo_features`。這證明 Critic 迴圈在真實資料上會被觸發並運作，但不能證明它有改善。
 - 敏感度分析：排除確認為社會住宅的 R22482700（n=29），MAPE A 23.3%、B 15.8%、C 15.7%；區間命中率 27.6%、55.2%、55.2%；A−B 信賴區間 [1.4, 13.3]，B−C 信賴區間 [−0.04, 0.28]。結論不變。
 - 依房型的 MAPE（**n 很小，只作參考**）：
@@ -55,7 +55,7 @@
 ### 限制（請一起讀）
 
 1. **真值是刊登開價（asking price），不是成交價。** 實際成交通常低於開價，所以 MAPE 同時包含估價錯誤與「開價與行情的差距」。
-2. n=30，且是抽樣，不是隨機樣本；信賴區間偏寬，房型分組更小。
+2. n=30：從 591 台北市列表隨機抽頁（固定種子），再依房型配額與行政區上限選出，比例不代表整體市場；信賴區間偏寬，房型分組更小。
 3. 每個物件每組**只跑一次**，沒有量到 Gemini 的隨機性。
 4. 輸入的照片是刊登廣告照片（會修圖、挑角度、含地圖截圖與外觀），不是租客自己拍的。
 5. 同一間房東重新刊登的資料可能在資料庫的歷史行情中；已確認這 30 筆的編號都不在 `stats.rent_comparables` 與 `rental591.listings`，但不能排除同一房源以別的編號重新刊登而幫到 B、C。
@@ -96,7 +96,7 @@ Finance 含 F-01、F-02 與 E-06（Single 的第 15 案例）。S-*、E-* 各跑
 | --- | --- | --- | --- |
 | S-01 | `close_to_listing_specs` | fail（3/3 次） | Spatial 對這 4 張照片的坪數、樓層、電梯、類型全部回 null，沒有東西可比對。見「與表格的偏離」第 2 點與「修改過的檢查」第 4 點。 |
 | S-01 | `unseen_fields_are_null` | not_verified | 「哪些特徵在照片看不到」需要人看圖，規則無法判斷；只檢查了 null 欄位的一致性。 |
-| M-02 | `exclude_ids_passed_to_query`、`filtering_recorded_in_query_log` | fail | **App 的 bug**：Critic 回饋含行情問題時，`parse_feedback` 只用回饋項目，忽略 `critic_notes` 裡的結構化 JSON，所以 `exclude_ids` 沒有傳進查詢（程式位置：`backend/app/agents/market/graph.py` 的 `make_parse_feedback_node`）。 |
+| M-02 | `exclude_ids_passed_to_query`、`filtering_recorded_in_query_log` | fail | 輸入同時有 `critic_feedback`（案例太少）與 `critic_notes`（JSON 的 `exclude_ids`）時，`make_parse_feedback_node`（`backend/app/agents/market/graph.py`）只採用前者，所以 `exclude_ids` 沒有傳進查詢。**實際影響有限**：現在的 Critic 不會產生含 `exclude_ids` 的 JSON notes，要排除的案例是放在 `critic_feedback`；這個組合只出現在手寫的測試輸入。 |
 | M-02 | `fewer_than_5_caps_confidence_045` | not_verified | 即時資料在 IQR 過濾後仍有 5 筆以上，無法觸發「少於 5 筆」。 |
 | E-06 | `net_total_populated` | fail | `net_total_ntd` 為 None、`data_quality` 為 incomplete；缺少 subsidy.student_category、subsidy.is_taipei_registered、subsidy.is_self_reported_rooftop、cost.mgmt_fee_monthly。與表格上已知的失敗一致。 |
 | E-06 | `budget_monthly_ntd_used` | not_verified | 表格沒有給預算欄位的預期值。 |
@@ -111,7 +111,6 @@ M-02 的 `excludes_lvr_wenshan_002` 通過是**虛的**：夾具裡的編號不�
 
 ### 沒有驗證的事
 
-- 我懷疑 C 組的 `critic_history` 第一輪項目重複（例如「第 1 輪: redo_market」出現兩次），但沒有確認這是真實圖的行為，還是我用 `update_state` 接續執行造成的假象；E-05 沒有觸發迴圈，所以也無法在端到端流程確認。請當作「未確認」。
 - 排程 SC-02 以離線方式跑（清掉 Maps 金鑰、使用 `LocalSchedulingTools`），因為表格上的預期值是離線值；沒有驗證真實 Google Maps 路線。
 
 ### 與表格的偏離
@@ -145,6 +144,7 @@ Gemini 曾有一段時間（約 10 多分鐘）持續回 503 high demand；程�
 ## 三、已知缺口與 App 問題
 
 - 預算比較（issue #35）尚未實作 → E-04 `budget_comparison_present`。
-- Market 沒有套用 Critic 的結構化 `exclude_ids`（`make_parse_feedback_node`）→ M-02 兩項 fail。我只回報，沒有修。
+- Market 同時收到 `critic_feedback` 與 JSON 格式的 `critic_notes` 時，只採用前者 → M-02 兩項 fail。沒有修，實際影響有限（見上表）。
+- **Critic 退回後，`critic_history` 與 `query_log` 會重複**：Market 子圖回傳完整的累積欄位，估價主圖（`backend/app/agents/graph.py`）的 reducer 又加一次。以替身工具直接執行真實的 `build_graph` 重現：預期 `[R1, R2]`，實際 `[R1, R1, R2]`。報告的審查紀錄會出現重複項目，不影響估價數字。沒有修。
 - 淨月支出在補助、管理費等欄位沒填時是 None → E-02、E-03、E-06。
 - 已修（本次分支第一個 commit）：`SupabaseRentalRepository.find_comparables` 以 `R` 開頭的 591 編號排除自己會失效。需執行 `docker compose restart mcp`，你的 app 才會用到修正（我沒有重啟你的容器）。
