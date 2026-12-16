@@ -13,6 +13,7 @@
 """
 
 from collections.abc import Callable
+from functools import partial
 
 from langgraph.graph import END, START, StateGraph
 
@@ -146,7 +147,7 @@ def build_supervisor_graph(
     """建立總控主圖。
 
     estimate／scheduler：子圖（測試可換成替身）；finance：財務精算節點函式；
-    maps：任務分派用的地圖客戶端，None 時依 .env 建立。
+    maps：任務分派與財務通勤地址轉座標用的地圖客戶端，None 時依 .env 建立。
     checkpointer：interrupt() 需要它；用 langgraph dev / Agent Server 時由伺服器提供。
     """
     builder = StateGraph(SupervisorState)
@@ -156,7 +157,7 @@ def build_supervisor_graph(
 
     builder.add_node("dispatcher", dispatcher)
     builder.add_node("estimate", make_estimate_node(estimate or estimate_graph))
-    builder.add_node("finance", make_finance_node(finance or finance_node))
+    builder.add_node("finance", make_finance_node(finance or partial(finance_node, maps=maps)))
     builder.add_node("scheduler", make_scheduler_node(scheduler or scheduler_graph))
     builder.add_node("report", reporter_node)
 

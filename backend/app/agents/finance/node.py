@@ -23,6 +23,7 @@ TODO(練習 6 之後)：
 """
 
 from app.agents.finance.pipeline import run_finance
+from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
 
 
 def _value(data: object, *names: str, default=None):
@@ -94,8 +95,35 @@ def _normalize_single_listing(state: dict) -> dict:
     return result
 
 
-def finance_node(state: dict) -> dict:
-    """相容多筆 listings 與總控 State 的單筆 listing。"""
+def _with_commute_destination(
+    tenant: dict, address: object, maps: GoogleMapsClient | None
+) -> tuple[dict, str | None]:
+    """通勤地址轉座標，補進（複製後的）tenant.commute_destination。
+
+    回傳 (tenant, 失敗說明)；查不到或地圖服務出錯時不丟例外，tenant 維持原樣。
+    """
+    if not isinstance(address, str) or not address.strip():
+        return tenant, None
+    if tenant.get("commute_destination") is not None:
+        return tenant, None  # 已明確指定通勤終點，以它為準
+    maps = maps if maps is not None else get_maps_client()
+    if maps is None:
+        return tenant, f"未設定地圖服務，無法把通勤地址「{address}」轉成座標，通勤時間未計算。"
+    try:
+        point = maps.geocode(address)
+    except MapsError:
+        return tenant, f"通勤地址「{address}」轉座標失敗（地圖服務錯誤），通勤時間未計算。"
+    if point is None:
+        return tenant, f"查無通勤地址「{address}」的座標，通勤時間未計算。"
+    return {**tenant, "commute_destination": (point[0], point[1])}, None
+
+
+def finance_node(state: dict, maps: GoogleMapsClient | None = None) -> dict:
+    """相容多筆 listings 與總控 State 的單筆 listing。
+
+    使用者有 commute_address 且沒有 commute_destination 時，先轉座標再算通勤時間
+    （只算時間，不計入成本）。maps 可注入替身，None 時依 .env 建立。
+    """
     listings = state.get("listings")
     if listings is None and state.get("listing") is not None:
         listings = [_normalize_single_listing(state)]
@@ -105,10 +133,18 @@ def finance_node(state: dict) -> dict:
     tenant = state.get("tenant")
     if tenant is None:
         tenant = state.get("user_profile") or {}
+    tenant = dict(tenant)
+    address = tenant.get("commute_address") or (state.get("user_profile") or {}).get(
+        "commute_address"
+    )
+    tenant, geocode_note = _with_commute_destination(tenant, address, maps)
 
     assumptions = state.get("assumptions") or {}
-    return run_finance(
+    output = run_finance(
         listings=listings or [],
         tenant=tenant,
         assumptions=assumptions,
     )
+    if geocode_note:
+        output["finance_notes"] = [*output["finance_notes"], geocode_note]
+    return output

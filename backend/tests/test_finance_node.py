@@ -6,6 +6,8 @@
 import pytest
 
 from app.agents.finance.node import finance_node
+from app.tools import commute
+from app.tools.maps import MapsError
 
 TENANT = {"student_category": "general", "is_taipei_registered": True, "occupants": 1}
 MONTH_7 = {"month": 7}  # 夏月
@@ -341,3 +343,65 @@ def test_sensitivity_single_listing_is_stable() -> None:
     assert sens["stable"] is True
     assert sens["top_gap"] is None
     assert sens["most_critical_factor"] is None
+
+
+# ---- 通勤地址轉座標（#20 FI2）----
+class FakeMaps:
+    def __init__(self, point=(25.0, 121.6), error: Exception | None = None):
+        self.point, self.error, self.calls = point, error, []
+
+    def geocode(self, address):
+        self.calls.append(address)
+        if self.error:
+            raise self.error
+        return self.point
+
+
+@pytest.fixture
+def offline_commute(monkeypatch):
+    """通勤時間不打 Google Routes：沒有金鑰就走估算備援。"""
+    monkeypatch.setattr(commute, "_default_api_key", lambda: "")
+
+
+def _commute_state(tenant: dict, **extra) -> dict:
+    listing = {**LISTING_B, "lat": 24.98, "lng": 121.57}
+    del listing["listing_id"]
+    return {"listing": listing, "tenant": tenant, "assumptions": MONTH_7, **extra}
+
+
+def test_commute_address_is_geocoded_into_minutes(offline_commute) -> None:
+    maps = FakeMaps()
+    state = _commute_state({"commute_address": "政大"})
+    before = {"listing": dict(state["listing"]), "tenant": dict(state["tenant"])}
+    output = finance_node(state, maps=maps)
+    minutes = output["finance_results"][0]["commute_one_way_minutes"]
+    assert isinstance(minutes, int) and minutes > 0
+    assert maps.calls == ["政大"]
+    assert output["monthly_cost"]["commute_ntd"] is None  # 通勤只算時間，不計入成本（PR #32）
+    assert state["tenant"] == before["tenant"]  # 不改動傳入的 state
+    assert state["listing"] == before["listing"]
+
+
+def test_commute_address_from_user_profile(offline_commute) -> None:
+    state = _commute_state({}, user_profile={"commute_address": "政大"})
+    del state["tenant"]
+    output = finance_node(state, maps=FakeMaps())
+    assert isinstance(output["finance_results"][0]["commute_one_way_minutes"], int)
+
+
+@pytest.mark.parametrize(
+    "maps", [FakeMaps(error=MapsError("boom")), FakeMaps(point=None)], ids=["error", "not_found"]
+)
+def test_commute_geocode_failure_adds_note_without_raising(maps, offline_commute) -> None:
+    output = finance_node(_commute_state({"commute_address": "不存在的地址"}), maps=maps)
+    assert output["finance_results"][0]["commute_one_way_minutes"] is None
+    assert any("不存在的地址" in n for n in output["finance_notes"])
+    assert output["monthly_cost"]["rent_ntd"] == 12000.0
+
+
+def test_explicit_commute_destination_wins(offline_commute) -> None:
+    maps = FakeMaps()
+    tenant = {"commute_address": "政大", "commute_destination": (25.04, 121.51)}
+    output = finance_node(_commute_state(tenant), maps=maps)
+    assert maps.calls == []
+    assert isinstance(output["finance_results"][0]["commute_one_way_minutes"], int)
