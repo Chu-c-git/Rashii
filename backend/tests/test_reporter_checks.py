@@ -16,6 +16,13 @@ def test_estimate_ok():
     assert check_estimate(GOOD, "approve", 1, 2)["passed"]
 
 
+def test_wide_interval_note_mentions_confidence_cap_without_changing_result():
+    wide = GOOD.model_copy(update={"low": 10000, "high": 25000, "point": 16000, "confidence": 0.65})
+    result = check_estimate(wide, "approve", 0, 2)
+    assert result["passed"] and "信心上限為 0.65" in result["note"]
+    assert "信心上限" not in check_estimate(GOOD, "approve", 0, 2)["note"]
+
+
 def test_estimate_missing_goes_to_pending():
     result = check_estimate(None, None, 0, 2)
     assert not result["passed"] and "pending" in result

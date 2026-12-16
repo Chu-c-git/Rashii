@@ -12,6 +12,7 @@ from app.agents.critic.rules import (
     check_width_vs_confidence,
 )
 from app.agents.state import Comparable, FieldEvidence, PropertyFeatures, RentEstimate
+from app.agents.thresholds import WIDE_INTERVAL_MAX_CONFIDENCE
 
 # ---------- 測試資料 ----------
 
@@ -405,3 +406,15 @@ def test_dispersion_ignores_missing_room_types():
         _comp("d", 13500, 9.0, "獨立套房"),
     ]
     assert check_dispersion(comps) == []
+
+
+def test_wide_interval_confidence_at_cap_passes_and_above_is_flagged():
+    wide = {"low": 10000, "high": 25000, "point": 16000}
+    assert (
+        check_width_vs_confidence(make_estimate(confidence=WIDE_INTERVAL_MAX_CONFIDENCE, **wide))
+        == []
+    )
+    flagged = check_width_vs_confidence(
+        make_estimate(confidence=WIDE_INTERVAL_MAX_CONFIDENCE + 0.01, **wide)
+    )
+    assert [i.code for i in flagged] == ["width_confidence_mismatch"]

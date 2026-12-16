@@ -12,6 +12,7 @@ from typing import Any
 
 import h3
 
+from app.agents.thresholds import WIDE_INTERVAL_MAX_CONFIDENCE, WIDE_INTERVAL_RATIO
 from app.data.repository import H3_RESOLUTION, RING_STEP_M, RentalRepository
 
 # H3 六角網格放寬參數（每圈約 105 公尺）
@@ -51,10 +52,6 @@ RENOVATION_RATE_PER_LEVEL = 0.05  # 裝潢每差 1 級 ±5%
 RENOVATION_NEW_MAX_AGE = 10  # 代理規則：屋齡 <= 10 年視為新裝潢
 RENOVATION_OLD_MIN_AGE = 25  # 代理規則：屋齡 >= 25 年視為老舊
 DEFAULT_RENOVATION_LEVEL = "一般"
-
-# Critic 規則對齊常數（見 app/agents/critic/rules.py）
-WIDE_INTERVAL_THRESHOLD = 0.30
-WIDE_INTERVAL_MAX_CONFIDENCE = 0.65
 
 SOURCE_LABEL_MAP: dict[str, str] = {
     "rental591": "591",
@@ -420,7 +417,7 @@ def estimate_rent_range(
     else:
         rel_width = (high - low) / point if point > 0 else 1.0
         raw_conf = 0.85 - max(0.0, rel_width - 0.10) * 0.8
-        if rel_width > WIDE_INTERVAL_THRESHOLD:
+        if rel_width > WIDE_INTERVAL_RATIO:
             raw_conf = min(raw_conf, WIDE_INTERVAL_MAX_CONFIDENCE)
         confidence = round(max(0.20, min(0.90, raw_conf)), 2)
 

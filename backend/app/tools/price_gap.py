@@ -3,11 +3,9 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from app.agents.reporter.checks import LOW_CONFIDENCE
+from app.agents.thresholds import LOW_CONFIDENCE, WIDE_INTERVAL_RATIO
 
 PriceLabel = Literal["開價偏高", "開價偏低", "開價合理", "資料不足以判斷"]
-
-MAX_INTERVAL_WIDTH_RATIO = 0.30  # (上限 - 下限) / 點估計 超過此值，區間太寬，不判斷開價高低
 
 
 @dataclass
@@ -24,7 +22,7 @@ def price_gap(
 
     高於上限：gap_pct = (開價 - 上限) / 上限 × 100；低於下限：gap_pct = (下限 - 開價) / 下限 × 100。
     point_gap_pct = (開價 - 點估計) / 點估計 × 100。
-    信心低於 LOW_CONFIDENCE，或區間寬度 / 點估計 超過 MAX_INTERVAL_WIDTH_RATIO 時，
+    信心低於 LOW_CONFIDENCE，或區間寬度 / 點估計 超過 WIDE_INTERVAL_RATIO 時，
     估價不夠可靠，label 一律為「資料不足以判斷」（差距數字仍照算）。
     """
     if low_ntd <= 0 or high_ntd <= 0 or asking_ntd <= 0 or point_ntd <= 0:
@@ -42,7 +40,6 @@ def price_gap(
 
     # 用「not >=」讓 NaN 也被視為信心不足
     too_uncertain = (
-        not confidence >= LOW_CONFIDENCE
-        or (high_ntd - low_ntd) / point_ntd > MAX_INTERVAL_WIDTH_RATIO
+        not confidence >= LOW_CONFIDENCE or (high_ntd - low_ntd) / point_ntd > WIDE_INTERVAL_RATIO
     )
     return PriceGap("資料不足以判斷" if too_uncertain else label, gap, point_gap)

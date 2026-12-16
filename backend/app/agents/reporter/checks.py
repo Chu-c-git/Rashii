@@ -11,9 +11,10 @@
 
 from typing import Any, Literal, NotRequired, TypedDict
 
+from app.agents.thresholds import LOW_CONFIDENCE, WIDE_INTERVAL_MAX_CONFIDENCE, WIDE_INTERVAL_RATIO
+
 GapAgent = Literal["estimate", "finance", "scheduler"]
 
-LOW_CONFIDENCE = 0.5  # 估價信心低於此值，報告標為低信心
 PHOTO_REQUEST_KEYWORDS = ("補照", "請拍", "請補")  # 空間鑑識 warnings 中的補照請求
 
 
@@ -40,6 +41,17 @@ def field_of(obj: Any, name: str, default: Any = None) -> Any:
     return getattr(obj, name, default)
 
 
+def _wide_interval_note(estimate: Any) -> str:
+    """區間很寬時，說明信心因此被限制在上限以內；區間不寬則回傳空字串。"""
+    point = field_of(estimate, "point", 0)
+    if point <= 0:
+        return ""
+    width_ratio = (field_of(estimate, "high", 0) - field_of(estimate, "low", 0)) / point
+    if width_ratio <= WIDE_INTERVAL_RATIO:
+        return ""
+    return f"（區間寬度達點估計的 {width_ratio:.0%}，信心上限為 {WIDE_INTERVAL_MAX_CONFIDENCE}）"
+
+
 def check_estimate(
     estimate: Any, critic_verdict: str | None, revision_count: int, max_revisions: int
 ) -> CheckResult:
@@ -61,6 +73,7 @@ def check_estimate(
         }
     reasons = []
     confidence = field_of(estimate, "confidence", 0.0)
+    cap_note = _wide_interval_note(estimate)
     if confidence < LOW_CONFIDENCE:
         reasons.append(f"估價信心 {confidence:.2f} 低於 {LOW_CONFIDENCE}")
     if critic_verdict == "escalate":
@@ -69,8 +82,12 @@ def check_estimate(
     elif critic_verdict != "approve" and revision_count >= max_revisions:
         reasons.append(f"決策審查退回 {revision_count} 次仍未放行")
     if reasons:
-        return {"check": name, "passed": False, "note": "；".join(reasons) + "，報告標為低信心"}
-    return {"check": name, "passed": True, "note": f"估價信心 {confidence:.2f}"}
+        return {
+            "check": name,
+            "passed": False,
+            "note": "；".join(reasons) + "，報告標為低信心" + cap_note,
+        }
+    return {"check": name, "passed": True, "note": f"估價信心 {confidence:.2f}" + cap_note}
 
 
 def check_dropped_cheapest(

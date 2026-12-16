@@ -1,7 +1,7 @@
 import pytest
 
-from app.agents.reporter.checks import LOW_CONFIDENCE
-from app.tools.price_gap import MAX_INTERVAL_WIDTH_RATIO, price_gap
+from app.agents.thresholds import LOW_CONFIDENCE, WIDE_INTERVAL_RATIO
+from app.tools.price_gap import price_gap
 
 # 區間 15000～18000、點估計 16500：寬度比 0.18，信心 0.7，估價可靠
 RANGE = (15000, 18000, 16500, 0.7)
@@ -44,9 +44,9 @@ def test_confidence_threshold_is_inclusive_of_low_confidence_value():
 
 def test_wide_interval_is_insufficient_even_with_high_confidence():
     point = 10000
-    wide_high = int(point * (1 + MAX_INTERVAL_WIDTH_RATIO)) + 1  # 寬度比略高於門檻
+    wide_high = int(point * (1 + WIDE_INTERVAL_RATIO)) + 1  # 寬度比略高於門檻
     assert price_gap(10000, point, wide_high, point, 0.9).label == "資料不足以判斷"
-    ok_high = int(point * (1 + MAX_INTERVAL_WIDTH_RATIO))  # 剛好等於門檻，不算過寬
+    ok_high = int(point * (1 + WIDE_INTERVAL_RATIO))  # 剛好等於門檻，不算過寬
     assert price_gap(10000, point, ok_high, point, 0.9).label == "開價合理"
 
 
