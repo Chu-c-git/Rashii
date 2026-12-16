@@ -55,7 +55,12 @@ def stub_finance(calls: list, commute_ntd: int | None = 500):
     def run(state) -> dict:
         calls.append(1)
         known = (state.get("user_profile") or {}).get("commute_address")
-        return {"monthly_cost": {"commute_ntd": 500 if known else commute_ntd, "total_ntd": 19840}}
+        # commute_ntd 參數沿用舊名：有值代表通勤已算出（通勤只算時間，改用通勤分鐘數表示）
+        minutes = 25 if known or commute_ntd else None
+        return {
+            "monthly_cost": {"commute_ntd": None, "net_total_ntd": 19840},
+            "finance_results": [{"commute_one_way_minutes": minutes}],
+        }
 
     return run
 

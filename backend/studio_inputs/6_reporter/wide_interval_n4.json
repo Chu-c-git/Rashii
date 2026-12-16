@@ -181,12 +181,18 @@
     "finance_result": {
       "monthly_cost": {
         "rent_ntd": 9500,
-        "utilities_ntd": 1150,
-        "commute_ntd": 600,
-        "subsidy_ntd": -2000,
-        "total_ntd": 9250
+        "electricity_ntd": 1150,
+        "subsidy_ntd": 2000,
+        "commute_ntd": null,
+        "net_total_ntd": 9250
       },
-      "ranking": [
+      "finance_results": [
+        {
+          "listing_id": "this-listing",
+          "commute_one_way_minutes": 25
+        }
+      ],
+      "finance_ranking": [
         {
           "listing_id": "this-listing",
           "total_ntd": 9250

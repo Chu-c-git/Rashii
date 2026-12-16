@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.agents.reporter.node import build_report
+from app.agents.reporter.node import build_report, run_checks
 from app.agents.state import Listing, RentEstimate
 
 
@@ -43,3 +43,25 @@ def test_bad_estimate_values_do_not_crash_report(estimate):
         assert report["verdict"]["label"] == "無法判斷"
     else:  # confidence 缺漏視為 0：照出數字但不判斷
         assert report["verdict"]["label"] == "資料不足以判斷"
+
+
+def test_dropped_cheapest_reads_real_finance_ranking_key():
+    """報告彙整要讀 FinanceResult 的 finance_ranking（不是舊的 ranking）。"""
+    state = {
+        "task_plan": ["scheduler"],
+        "schedule_result": {
+            "agent_messages": [
+                {"sender": "finance", "performative": "accept", "content": {"drop": "A"}}
+            ]
+        },
+        "finance_result": {
+            "monthly_cost": {"net_total_ntd": 15000},
+            "finance_results": [{"commute_one_way_minutes": 20}],
+            "finance_ranking": [
+                {"listing_id": "A", "total_ntd": 15000},
+                {"listing_id": "B", "total_ntd": 18000},
+            ],
+        },
+    }
+    check = next(c for c in run_checks(state) if c["check"] == "行程剔除的物件是否最划算")
+    assert not check["passed"] and "A" in check["pending"]

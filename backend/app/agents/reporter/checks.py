@@ -79,7 +79,7 @@ def check_dropped_cheapest(
     """行程剔除的物件是否其實最划算。
 
     agent_messages：行程管家的協商紀錄。
-    finance_ranking：[{listing_id, total_ntd}]（財務精算的成本排名，格式提案中）。
+    finance_ranking：[{listing_id, total_ntd, ...}]（FinanceResult.finance_ranking，成本由低到高）。
     """
     name = "行程剔除的物件是否最划算"
     dropped = [
@@ -89,7 +89,11 @@ def check_dropped_cheapest(
     ]
     if not dropped:
         return {"check": name, "passed": True, "note": "行程沒有剔除物件"}
-    costs = {r["listing_id"]: r["total_ntd"] for r in finance_ranking or [] if "total_ntd" in r}
+    costs = {
+        r["listing_id"]: r["total_ntd"]
+        for r in finance_ranking or []
+        if r.get("total_ntd") is not None
+    }
     if not costs:
         return {
             "check": name,
@@ -130,26 +134,52 @@ def check_photo_requests(features: Any) -> list[CheckResult]:
     ]
 
 
+def _commute_minutes(finance_result: dict) -> int | None:
+    """目標物件（finance_results 第一筆）的通勤單程分鐘數；未知或格式不對回傳 None。"""
+    results = finance_result.get("finance_results")
+    first = results[0] if isinstance(results, list) and results else None
+    minutes = first.get("commute_one_way_minutes") if isinstance(first, dict) else None
+    return minutes if isinstance(minutes, int) and not isinstance(minutes, bool) else None
+
+
 def check_finance(finance_result: dict | None, user_profile: dict | None) -> CheckResult:
-    """財務精算是否產出，以及通勤成本是否因缺通勤地點而空白。"""
+    """財務精算是否產出完整的每月成本，以及通勤時間是否因缺通勤地點而空白。
+
+    通勤只算時間（不折算成本），所以不看 monthly_cost.commute_ntd，改看 commute_one_way_minutes。
+    """
     name = "每月真實成本"
-    if finance_result is None:
-        return {
-            "check": name,
-            "passed": False,
-            "note": "財務精算沒有產出結果",
-            "pending": "每月真實成本尚未試算",
+    monthly = (finance_result or {}).get("monthly_cost")
+    if not monthly or not isinstance(monthly, dict):
+        # 沒有任何成本資料：問通勤地點也沒有用，只列入待確認
+        note = "財務精算沒有產出結果" if finance_result is None else "財務精算結果是空的"
+        return {"check": name, "passed": False, "note": note, "pending": "每月真實成本尚未試算"}
+
+    notes, pending = [], []
+    result: CheckResult = {"check": name, "passed": True, "note": ""}
+    if monthly.get("net_total_ntd") is None:
+        notes.append("淨每月成本總額不完整")
+        pending.append(
+            "每月真實成本的總額不完整：部分資訊缺漏（例如補貼身分或管理費未知），尚無法算出總額"
+        )
+
+    minutes = _commute_minutes(finance_result or {})
+    if minutes is not None:
+        notes.append(f"通勤單程約 {minutes} 分鐘")
+    elif not (user_profile or {}).get("commute_address"):
+        notes.append("缺通勤地點，通勤時間未計入")
+        result["gap"] = {
+            "agent": "finance",
+            "field": "user_profile",
+            "question": "請提供通勤地點（例如公司地址），以計算通勤時間",
         }
-    monthly = finance_result.get("monthly_cost") or {}
-    if monthly.get("commute_ntd") is None and not (user_profile or {}).get("commute_address"):
-        return {
-            "check": name,
-            "passed": False,
-            "note": "缺通勤地點，通勤成本未計入",
-            "gap": {
-                "agent": "finance",
-                "field": "user_profile",
-                "question": "請提供通勤地點（例如公司地址），以計算通勤成本",
-            },
-        }
-    return {"check": name, "passed": True, "note": "每月真實成本已試算"}
+    else:
+        notes.append("通勤地點無法解析，通勤時間未計入")
+        pending.append("通勤地點無法解析，通勤時間未計入")
+
+    if pending:
+        result["pending"] = "；".join(pending)
+    result["passed"] = not pending and "gap" not in result
+    result["note"] = (
+        "；".join(notes) if not result["passed"] else "；".join(["每月真實成本已試算", *notes])
+    )
+    return result

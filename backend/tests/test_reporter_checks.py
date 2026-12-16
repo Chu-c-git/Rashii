@@ -1,3 +1,5 @@
+import pytest
+
 from app.agents.reporter.checks import (
     check_data_conflicts,
     check_dropped_cheapest,
@@ -72,18 +74,66 @@ def test_photo_request_becomes_estimate_gap():
     assert results[0]["gap"]["agent"] == "estimate"
 
 
-def test_finance_missing_is_pending_not_gap():
-    result = check_finance(None, None)
-    assert "pending" in result and "gap" not in result
+def _finance(minutes=None, net_total=19840, **monthly):
+    """模擬財務節點輸出：monthly_cost 摘要＋目標物件的通勤分鐘數。"""
+    return {
+        "monthly_cost": {"net_total_ntd": net_total, "commute_ntd": None, **monthly},
+        "finance_results": [{"commute_one_way_minutes": minutes}],
+    }
 
 
-def test_finance_missing_commute_is_gap():
-    result = check_finance({"monthly_cost": {"commute_ntd": None}}, None)
+@pytest.mark.parametrize("finance_result", [None, {}, {"monthly_cost": None}, {"monthly_cost": {}}])
+def test_finance_empty_is_not_passed_and_pending_without_question(finance_result):
+    result = check_finance(finance_result, {"commute_address": "信義區"})
+    assert not result["passed"]
+    assert result["pending"] == "每月真實成本尚未試算"
+    assert "gap" not in result
+    # 沒有使用者資料時也不問通勤地址（問了也用不到）
+    assert "gap" not in check_finance(finance_result, None)
+
+
+def test_finance_net_total_missing_is_not_called_done():
+    result = check_finance(_finance(minutes=25, net_total=None), None)
+    assert not result["passed"]
+    assert "已試算" not in result["note"]
+    assert "總額不完整" in result["pending"] and "缺漏" in result["pending"]
+    assert "gap" not in result
+
+
+def test_finance_no_minutes_and_no_address_asks_commute_time():
+    result = check_finance(_finance(), None)
+    assert not result["passed"]
     assert result["gap"]["agent"] == "finance"
+    assert "通勤時間" in result["gap"]["question"] and "成本" not in result["gap"]["question"]
+    assert "pending" not in result
 
 
-def test_finance_commute_known_passes():
-    result = check_finance(
-        {"monthly_cost": {"commute_ntd": None}}, {"commute_address": "台北市信義區"}
-    )
+def test_finance_address_given_but_minutes_unresolved_is_pending_not_gap():
+    result = check_finance(_finance(), {"commute_address": "不存在的地址"})
+    assert not result["passed"]
+    assert "gap" not in result
+    assert "無法解析" in result["pending"]
+
+
+def test_finance_commute_minutes_known_passes_and_mentions_minutes():
+    result = check_finance(_finance(minutes=25), None)
     assert result["passed"]
+    assert "25 分鐘" in result["note"]
+    assert "pending" not in result and "gap" not in result
+
+
+def test_finance_commute_ntd_is_no_longer_used():
+    """通勤只算時間，commute_ntd 有值也不代表通勤已算。"""
+    result = check_finance(_finance(commute_ntd=600), None)
+    assert "gap" in result
+
+
+def test_finance_can_carry_pending_and_gap_together():
+    result = check_finance(_finance(net_total=None), None)
+    assert "pending" in result and "gap" in result
+
+
+@pytest.mark.parametrize("results", [None, [], [None], "x", [{"commute_one_way_minutes": True}]])
+def test_finance_malformed_results_do_not_crash(results):
+    result = check_finance({"monthly_cost": {"net_total_ntd": 1}, "finance_results": results}, None)
+    assert "gap" in result

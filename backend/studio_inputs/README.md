@@ -161,7 +161,7 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 |---|---|---|---|---|
 | `normal_reasonable` | 開價 9,500 落在 9,000～9,700 | 不 interrupt，「開價合理」，無 flags、無待確認 | #20 F2（格式） | ✅ |
 | `wide_interval_n4` | 開價 20,000，區間 11,000～35,000、信心 0.2 | 判「資料不足以判斷」＋`low_confidence`，`price.point_gap_pct` = +42.9 | #22 N4、#19 C3 | ✅ |
-| `empty_finance_r2` | `finance_result={}` 但有通勤地點 | 判「已試算」、無待確認（修正後應列入待確認） | #22 R2、#20 F2 | ✅ |
+| `empty_finance_r2` | `finance_result={}` 但有通勤地點 | 「每月真實成本」不通過，不問通勤地址，列入待確認「每月真實成本尚未試算」 | #22 R2、#20 F2 | ✅ |
 | `gaps_skip_r3` | 補照請求＋缺通勤地點，resume `{"skip": true}` | 不退回，兩題列入待確認 | #22 R3、R2 | ✅ |
 | `gaps_answer_commute` | 同上，resume 只補通勤地點 | `rerun_requests=[finance]`、`rerun_count=1`，不產生 report | #20 FI2、#22 R2 | ✅ |
 
@@ -169,8 +169,8 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 
 ## 已知限制
 
-- **財務輸出格式與報告不一致（#20 F2）**：`6_reporter` 情境的 `finance_result` 用報告彙整目前讀的提案格式
-  （`monthly_cost.commute_ntd`、`ranking[].total_ntd`），不是 `finance_node` 實際輸出的 `finance_*` 欄位。
+- **`6_reporter` 的 `finance_result` 是精簡版**：只放報告彙整會讀的欄位（`monthly_cost.net_total_ntd`、
+  `finance_results[].commute_one_way_minutes`、`finance_ranking[].total_ntd`），不是 `finance_node` 的完整輸出。
 - **比較案例與財務數字是手寫假資料**：`comparables`、`estimate`、`finance_result` 都是依政大／內湖周邊行情手寫，
   只用來測規則，不代表真實成交。地點與座標是台北市公開地點的近似值。
 - 會呼叫外部服務的圖（0_dispatcher 的 Geocoding／591、1_spatial 的 Gemini、2_market 的 MCP／Supabase、

@@ -47,7 +47,7 @@ def run_checks(state: SupervisorState) -> list[CheckResult]:
     if "scheduler" in (state.get("task_plan") or []):
         checks.append(
             check_dropped_cheapest(
-                schedule.get("agent_messages") or [], (finance or {}).get("ranking")
+                schedule.get("agent_messages") or [], (finance or {}).get("finance_ranking")
             )
         )
     checks += check_data_conflicts(state.get("data_conflicts") or [])
@@ -145,6 +145,7 @@ def reporter_node(state: SupervisorState) -> dict:
 
     pending = [c["pending"] for c in checks if "pending" in c]
     pending += [g["question"] for g in gaps]  # 沒補齊的缺口也列入待確認
+    pending = list(dict.fromkeys(pending))  # 不同檢查可能列出同一句，去重
     report = build_report(state, checks, pending)
     return {
         "report": report,
