@@ -55,13 +55,42 @@ def run_checks(state: SupervisorState) -> list[CheckResult]:
     return checks
 
 
+def _normalize(value):
+    """字串去掉前後空白；空字串視為沒填（None）。"""
+    if isinstance(value, str):
+        value = value.strip()
+    return None if value in (None, "", [], {}) else value
+
+
 def apply_answer(state: SupervisorState, gaps: list[dict], answer: dict) -> dict:
-    """把使用者對缺口的回答寫回輸入欄位；回傳要更新的欄位（沒有回答的缺口不會出現）。"""
+    """把使用者對缺口的回答寫回輸入欄位；回傳要更新的欄位。
+
+    只有回答真的帶來新資料才算有回答：空回答、skip、全是已有的照片、
+    或與原值相同／空白的 user_profile 都不會出現在回傳值，也就不會退回重跑。
+    格式不對的回答（photos 不是 list、user_profile 不是 dict）視為沒有回答。
+    """
     updates: dict = {}
-    if "photos" in answer and any(g["field"] == "photos" for g in gaps):
-        updates["photos"] = list(state.get("photos") or []) + list(answer["photos"])
-    if "user_profile" in answer and any(g["field"] == "user_profile" for g in gaps):
-        updates["user_profile"] = {**(state.get("user_profile") or {}), **answer["user_profile"]}
+    if not isinstance(answer, dict):
+        return updates
+    if any(g["field"] == "photos" for g in gaps) and isinstance(answer.get("photos"), list):
+        photos = list(state.get("photos") or [])
+        merged = list(photos)
+        for photo in answer["photos"]:
+            if isinstance(photo, str) and photo.strip() and photo not in merged:
+                merged.append(photo)
+        if len(merged) > len(photos):
+            updates["photos"] = merged
+    if any(g["field"] == "user_profile" for g in gaps) and isinstance(
+        answer.get("user_profile"), dict
+    ):
+        profile = state.get("user_profile") or {}
+        changed = {
+            k: _normalize(v)
+            for k, v in answer["user_profile"].items()
+            if _normalize(v) is not None and _normalize(v) != _normalize(profile.get(k))
+        }
+        if changed:
+            updates["user_profile"] = {**profile, **changed}
     return updates
 
 
@@ -126,7 +155,7 @@ def reporter_node(state: SupervisorState) -> dict:
                 "resume_format": {"photos": "追加的照片", "user_profile": "例：commute_address"},
             }
         )
-        updates = apply_answer(state, gaps, answer if isinstance(answer, dict) else {})
+        updates = apply_answer(state, gaps, answer)
         answered = [g for g in gaps if g["field"] in updates]
         if answered:
             agents = list(dict.fromkeys(g["agent"] for g in answered))

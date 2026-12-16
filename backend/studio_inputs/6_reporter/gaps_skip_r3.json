@@ -1,5 +1,5 @@
 {
-  "description": "邊界：有兩個可補齊的缺口——空間鑑識要求補拍浴室與廚房（warnings 含「請補」）、缺通勤地點（通勤分鐘數 commute_one_way_minutes = null 且沒有 user_profile）。預期：第一次停在 interrupt（type = \"fill_gaps\"），questions 兩題；resume {\"skip\": true} 後不退回：rerun_requests = []，產出 report，pending_confirmations 含兩題問題（#22 R3：此行為目前沒有測試鎖住）。",
+  "description": "邊界：有兩個可補齊的缺口——空間鑑識要求補拍浴室與廚房（warnings 含「請補」）、缺通勤地點（通勤分鐘數 commute_one_way_minutes = null 且沒有 user_profile）。預期：第一次停在 interrupt（type = \"fill_gaps\"），questions 兩題；resume {\"skip\": true} 後不退回：rerun_requests = []，產出 report，pending_confirmations 含兩題問題（#22 R3，已有測試鎖住；空回答、全是已有的照片、與原值相同或空白的 user_profile 也一樣不退回）。",
   "graph": "6_reporter",
   "issues": [
     "#22 R3",

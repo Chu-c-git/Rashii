@@ -267,7 +267,7 @@ def test_photo_gap_reruns_estimate_at_most_once():
     g = build(e, f, s, warnings=["請補熱水器照片"])
     config = {"configurable": {"thread_id": "photo"}}
     g.invoke(BASE_INPUT, config)
-    result = g.invoke(Command(resume={"photos": [PHOTO]}), config)
+    result = g.invoke(Command(resume={"photos": [make_photo(size=(41, 30))]}), config)
 
     assert e == [1, 2]  # 第二次估價帶著補上的照片
     assert len(f) == 2  # 估價重跑後，財務跟著重跑
