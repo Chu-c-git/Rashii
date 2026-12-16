@@ -14,7 +14,7 @@ function UserChatRoot() {
     [],
   );
   return (
-    <CopilotKitProvider selfManagedAgents={agents}>
+    <CopilotKitProvider selfManagedAgents={agents} enableInspector={false}>
       <UserChat agentId={USER_AGENT_ID} />
     </CopilotKitProvider>
   );

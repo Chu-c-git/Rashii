@@ -39,7 +39,12 @@ function isJsonObject(text: string): boolean {
 export interface SendOverride {
   text?: string;
   photos?: PhotoDataUrl[];
+  /** 併入 agent state 的欄位（例如示範案例的地址與開價，後端不從文字解析這兩項） */
+  state?: Record<string, unknown>;
 }
+
+/** 只附照片沒打字時送出的預設文字 */
+export const DEFAULT_PHOTO_TEXT = "請幫我評估這間房子。";
 
 /** 一般版與除錯版共用的對話邏輯：訊息、送出、interrupt、執行、開新對話 */
 export function useChatSession(agentId: string) {
@@ -49,6 +54,8 @@ export function useChatSession(agentId: string) {
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<PhotoDataUrl[]>([]);
   const [error, setError] = useState("");
+  // 照片走 agent state 不在訊息內容裡，這裡記下每則訊息送出時附的照片，讓對話中看得到
+  const [sentPhotos, setSentPhotos] = useState<Record<string, PhotoDataUrl[]>>({});
   const endRef = useRef<HTMLDivElement>(null);
   const running = agent.isRunning;
 
@@ -82,13 +89,21 @@ export function useChatSession(agentId: string) {
 
   /** 不帶參數時送出輸入框的文字與照片；帶 override 時只送指定內容，輸入框保持原樣 */
   const send = (override?: SendOverride) => {
-    const content = (override?.text ?? text).trim();
     const pics = override?.photos ?? (override ? [] : photos);
+    const content = (override?.text ?? text).trim() || (pics.length ? DEFAULT_PHOTO_TEXT : "");
     if (!content || running) return;
     setError("");
     // 照片放進 state.photos；chat_new_photos 告訴 chat_input 這次要重新分析（否則視為追問）
-    if (pics.length) agent.setState({ ...agent.state, photos: pics, chat_new_photos: true });
-    agent.addMessage({ id: crypto.randomUUID(), role: "user", content });
+    if (pics.length || override?.state) {
+      agent.setState({
+        ...agent.state,
+        ...override?.state,
+        ...(pics.length ? { photos: pics, chat_new_photos: true } : {}),
+      });
+    }
+    const id = crypto.randomUUID();
+    if (pics.length) setSentPhotos((prev) => ({ ...prev, [id]: pics }));
+    agent.addMessage({ id, role: "user", content });
     if (!override) {
       setText("");
       setPhotos([]);
@@ -103,6 +118,7 @@ export function useChatSession(agentId: string) {
     agent.setState({});
     clearAll();
     setError("");
+    setSentPhotos({});
   };
 
   const messages = agent.messages.filter(
@@ -124,6 +140,7 @@ export function useChatSession(agentId: string) {
     setText,
     photos,
     setPhotos,
+    sentPhotos,
     endRef,
     interruptElement,
     run,
