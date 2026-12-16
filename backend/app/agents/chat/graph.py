@@ -107,6 +107,15 @@ def chat_input(state: ChatState) -> dict:
     }
     if match:
         update["listing_url"] = match.group(0)
+        # 同一個對話串會連續分析多間物件：換網址時，上一間的開價、地址、照片不能留給新物件
+        # （dispatcher 會讓使用者填的值優先於 591）。這一輪才附的照片（chat_new_photos）保留
+        changed = match.group(0) != state.get("listing_url")
+        if changed and (state.get("report") or state.get("listing_url")):
+            for key in ("asking_rent_ntd", "address"):
+                if state.get(key) is not None:
+                    update[key] = None
+            if state.get("photos") and not state.get("chat_new_photos"):
+                update["photos"] = []
     return update
 
 

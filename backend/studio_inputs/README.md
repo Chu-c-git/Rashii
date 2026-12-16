@@ -95,9 +95,9 @@ PYTHONUTF8=1 uv run python studio_inputs/validate_inputs.py --agent 5_finance --
 | 情境 | 測什麼 | 預期結果（目前程式） | 對應 issue |
 |---|---|---|---|
 | `normal_photo_entry` | 入口 B：3 張照片＋萬壽路＋開價 9,500 | 不 interrupt；`listing.source="user"`、`rent_ntd=9500`；`task_plan=["estimate","finance"]`；有 Maps 金鑰才有 `location` | — |
-| `photos_only_no_address` | 只有照片 | 不 interrupt，`location=null`（修正後應 interrupt 要地址；resume 是修正後用的答案） | #16 D3 |
+| `photos_only_no_address` | 只有照片 | interrupt 要地址（`fields` 含 `address`）；resume 補地址後 `listing.address` 為該地址，有 Maps 金鑰才有 `location`；查不到則 `data_conflicts` 多一筆地址說明、不再追問 | #16 D3 |
 | `non_591_url_interrupt` | 非 591 網址 | interrupt「目前只支援 591 網址」；resume 補照片＋地址＋開價 7,800 → `listing.rent_ntd=7800` | — |
-| `url_591_user_rent_override` | 591 網址＋使用者開價 18,000 | `listing.rent_ntd` 為 591 開價，使用者值被忽略（修正後應為 18000 並記錄 `data_conflicts`）；需連網且換成在架物件 | #16 P1-7 |
+| `url_591_user_rent_override` | 591 網址＋使用者開價 18,000 | `listing.rent_ntd=18000`（使用者值優先），`data_conflicts` 記錄開價不一致；需連網且換成在架物件 | #16 P1-7 |
 | `invalid_rent_format` | `asking_rent_ntd: "18,000"` | 建 `Listing` 時 ValidationError，節點失敗（修正後應解析或 interrupt） | #16 P1-8 |
 
 ### 1_spatial（輸入 schema：RentState；會呼叫 Gemini）

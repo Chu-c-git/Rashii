@@ -168,3 +168,48 @@ def test_second_message_is_followup_without_rerunning_supervisor():
     assert done["report"] == REPORT  # 追問不會清掉上一輪的結果
     assert "偏貴" in llm.prompt[0].content  # 分析結果放在 system prompt
     assert not any(m.content == '{"raw": 1}' for m in llm.prompt)
+
+
+def test_chat_input_new_listing_url_clears_previous_user_inputs():
+    state = {
+        "messages": [HumanMessage("換這間 https://rent.591.com.tw/2")],
+        "report": REPORT,
+        "listing_url": "https://rent.591.com.tw/1",
+        "asking_rent_ntd": 18000,
+        "address": "台北市A區",
+        "photos": ["data:image/jpeg;base64,AAAA"],
+    }
+    update = chat_input(state)
+    assert update["listing_url"] == "https://rent.591.com.tw/2"
+    assert update["asking_rent_ntd"] is None
+    assert update["address"] is None
+    assert update["photos"] == []
+
+
+def test_chat_input_same_url_or_new_photos_keeps_user_inputs():
+    base = {
+        "report": REPORT,
+        "listing_url": "https://rent.591.com.tw/1",
+        "asking_rent_ntd": 18000,
+        "address": "台北市A區",
+        "photos": ["data:image/jpeg;base64,AAAA"],
+    }
+    same = chat_input(
+        {
+            **base,
+            "messages": [HumanMessage("重算 https://rent.591.com.tw/1")],
+            "chat_new_photos": True,
+        }
+    )
+    assert "asking_rent_ntd" not in same and "photos" not in same and "address" not in same
+
+    # 換網址但這一輪有附新照片：照片保留，開價與地址仍清掉
+    new = chat_input(
+        {
+            **base,
+            "messages": [HumanMessage("換 https://rent.591.com.tw/2")],
+            "chat_new_photos": True,
+        }
+    )
+    assert "photos" not in new
+    assert new["asking_rent_ntd"] is None and new["address"] is None
