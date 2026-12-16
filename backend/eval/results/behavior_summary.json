@@ -1,0 +1,2202 @@
+{
+  "headline": {
+    "single": {
+      "cases": 15,
+      "checks_total": 97,
+      "checks_passed": 90,
+      "checks_failed": 4,
+      "checks_not_verified": 3,
+      "verifiable_checks": 94,
+      "passed_over_verifiable": "90/94",
+      "run_level_pass_rate": 0.9043478260869565,
+      "cases_fully_passed": "12/15",
+      "cases_fully_passed_ids": [
+        "C-01",
+        "C-02",
+        "D-01",
+        "D-02",
+        "F-01",
+        "F-02",
+        "M-01",
+        "R-01",
+        "R-02",
+        "S-02",
+        "SC-01",
+        "SC-02"
+      ]
+    },
+    "e2e": {
+      "cases": 5,
+      "checks_total": 53,
+      "checks_passed": 42,
+      "checks_failed": 4,
+      "checks_not_verified": 7,
+      "verifiable_checks": 46,
+      "passed_over_verifiable": "42/46",
+      "run_level_pass_rate": 0.7924528301886793,
+      "cases_fully_passed": "1/5",
+      "cases_fully_passed_ids": [
+        "E-01"
+      ]
+    },
+    "per_agent": {
+      "Critic": {
+        "cases": 2,
+        "pass": 6,
+        "fail": 0,
+        "not_verified": 0,
+        "cases_fully_passed": 2
+      },
+      "Dispatch": {
+        "cases": 2,
+        "pass": 8,
+        "fail": 0,
+        "not_verified": 0,
+        "cases_fully_passed": 2
+      },
+      "End-to-End": {
+        "cases": 5,
+        "pass": 42,
+        "fail": 4,
+        "not_verified": 7,
+        "cases_fully_passed": 1
+      },
+      "Finance": {
+        "cases": 3,
+        "pass": 15,
+        "fail": 1,
+        "not_verified": 1,
+        "cases_fully_passed": 2
+      },
+      "Market": {
+        "cases": 2,
+        "pass": 22,
+        "fail": 2,
+        "not_verified": 1,
+        "cases_fully_passed": 1
+      },
+      "Report": {
+        "cases": 2,
+        "pass": 7,
+        "fail": 0,
+        "not_verified": 0,
+        "cases_fully_passed": 2
+      },
+      "Spatial": {
+        "cases": 2,
+        "pass": 7,
+        "fail": 1,
+        "not_verified": 1,
+        "cases_fully_passed": 1
+      },
+      "Scheduler": {
+        "cases": 2,
+        "pass": 25,
+        "fail": 0,
+        "not_verified": 0,
+        "cases_fully_passed": 2
+      }
+    },
+    "e2e_mean_latency_s": 9.613333333333333
+  },
+  "cases": {
+    "C-01": {
+      "agent": "Critic",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "approves": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Approves (critic_verdict = approve); 0 issues; critic_notes and critic_feedback are empty",
+          "details": [
+            "verdict=approve"
+          ],
+          "known_gap": null
+        },
+        "zero_issues": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Approves (critic_verdict = approve); 0 issues; critic_notes and critic_feedback are empty",
+          "details": [
+            "count=0"
+          ],
+          "known_gap": null
+        },
+        "notes_and_feedback_empty": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Approves (critic_verdict = approve); 0 issues; critic_notes and critic_feedback are empty",
+          "details": [
+            "notes=[] feedback=0"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "C-02": {
+      "agent": "Critic",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "redo_market": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Sends back to Market (redo_market) with high_dispersion; flags only the two whole-floor units (591-22402222, lvr-neihu-104)",
+          "details": [
+            "verdict=redo_market"
+          ],
+          "known_gap": null
+        },
+        "code_high_dispersion": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Sends back to Market (redo_market) with high_dispersion; flags only the two whole-floor units (591-22402222, lvr-neihu-104)",
+          "details": [
+            "codes=['high_dispersion']"
+          ],
+          "known_gap": null
+        },
+        "flags_only_two_whole_floor_units": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Sends back to Market (redo_market) with high_dispersion; flags only the two whole-floor units (591-22402222, lvr-neihu-104)",
+          "details": [
+            "flagged=['591-22402222', 'lvr-neihu-104']"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "D-01": {
+      "agent": "Dispatch",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "(valid URL, viewing request)",
+          "details": [
+            ""
+          ],
+          "known_gap": null
+        },
+        "extracts_listing": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Extracts listing and photos; locates address; plans estimate, finance, scheduler",
+          "details": [
+            "listing={'source': '591', 'source_id': 'R22477821', 'rent_ntd': 14600, 'address': '台北市內湖區港墘路', 'area_ping': 7.0, 'floor': 5, 'age_years': 44.0, 'room_type': '分租套房', 'included_fees': ['水', '網路', '第四台'], 'service_fee': None}"
+          ],
+          "known_gap": null
+        },
+        "extracts_photos": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Extracts listing and photos; locates address; plans estimate, finance, scheduler",
+          "details": [
+            "photos=8"
+          ],
+          "known_gap": null
+        },
+        "locates_address": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Extracts listing and photos; locates address; plans estimate, finance, scheduler",
+          "details": [
+            "location=[25.0786095, 121.5762751]"
+          ],
+          "known_gap": null
+        },
+        "plans_three_tasks": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Extracts listing and photos; locates address; plans estimate, finance, scheduler",
+          "details": [
+            "task_plan=['estimate', 'finance', 'scheduler']"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "D-02": {
+      "agent": "Dispatch",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "does_not_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Does not crash; asks user for photos, address, asking rent",
+          "details": [
+            ""
+          ],
+          "known_gap": null
+        },
+        "asks_user_for_input": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Does not crash; asks user for photos, address, asking rent",
+          "details": [
+            "interrupt=need_input"
+          ],
+          "known_gap": null
+        },
+        "asks_photos_address_rent": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Does not crash; asks user for photos, address, asking rent",
+          "details": [
+            "fields=['photos', 'address', 'asking_rent_ntd']"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "E-01": {
+      "agent": "End-to-End",
+      "group": "e2e",
+      "n_runs": 3,
+      "expected_runs": 3,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(no step crashes)",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        },
+        "report_produced": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(final report)",
+          "details": [
+            "latency_s=9.0 llm_calls=1",
+            "latency_s=21.9 llm_calls=1",
+            "latency_s=8.9 llm_calls=1"
+          ],
+          "known_gap": null
+        },
+        "plan_estimate_finance_only": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "Runs estimate and finance only, skips scheduler; report gives price verdict with disclaimer",
+          "details": [
+            "task_plan=['estimate', 'finance']",
+            "task_plan=['estimate', 'finance']",
+            "task_plan=['estimate', 'finance']"
+          ],
+          "known_gap": null
+        },
+        "scheduler_not_run": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "Runs estimate and finance only, skips scheduler; report gives price verdict with disclaimer",
+          "details": [
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report']",
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report']",
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report']"
+          ],
+          "known_gap": null
+        },
+        "report_price_verdict": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "Runs estimate and finance only, skips scheduler; report gives price verdict with disclaimer",
+          "details": [
+            "verdict={'label': '資料不足以判斷', 'confidence': 0.2, 'low_confidence': True} price={'asking_ntd': 18000, 'estimate': {'low': 14700, 'point': 18899, 'high': 39900}, 'gap_pct': 0.0, 'point_gap_pct': -4.8}",
+            "verdict={'label': '資料不足以判斷', 'confidence': 0.2, 'low_confidence': True} price={'asking_ntd': 18000, 'estimate': {'low': 14700, 'point': 18899, 'high': 39900}, 'gap_pct': 0.0, 'point_gap_pct': -4.8}",
+            "verdict={'label': '資料不足以判斷', 'confidence': 0.2, 'low_confidence': True} price={'asking_ntd': 18000, 'estimate': {'low': 14700, 'point': 18899, 'high': 39900}, 'gap_pct': 0.0, 'point_gap_pct': -4.8}"
+          ],
+          "known_gap": null
+        },
+        "report_disclaimer": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "Runs estimate and finance only, skips scheduler; report gives price verdict with disclaimer",
+          "details": [
+            "估價結果僅供參考，不具法律與鑑價效力。",
+            "估價結果僅供參考，不具法律與鑑價效力。",
+            "估價結果僅供參考，不具法律與鑑價效力。"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": [
+        9.0,
+        21.9,
+        8.9
+      ]
+    },
+    "E-02": {
+      "agent": "End-to-End",
+      "group": "e2e",
+      "n_runs": 3,
+      "expected_runs": 3,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(no step crashes)",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        },
+        "report_produced": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(final report)",
+          "details": [
+            "latency_s=12.3 llm_calls=1",
+            "latency_s=6.7 llm_calls=1",
+            "latency_s=6.9 llm_calls=1"
+          ],
+          "known_gap": null
+        },
+        "runs_all_agents": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "Runs all agents; report gives price verdict, monthly cost, viewing schedule and landlord drafts; listing conflicts are flagged as pending",
+          "details": [
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report', 'scheduler']",
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report', 'scheduler']",
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report', 'scheduler']"
+          ],
+          "known_gap": null
+        },
+        "report_price_verdict": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "Runs all agents; report gives price verdict, monthly cost, viewing schedule and landlord drafts; listing conflicts are flagged as pending",
+          "details": [
+            "verdict={'label': '開價合理', 'confidence': 0.85}",
+            "verdict={'label': '開價合理', 'confidence': 0.85}",
+            "verdict={'label': '開價合理', 'confidence': 0.85}"
+          ],
+          "known_gap": null
+        },
+        "report_monthly_cost": {
+          "status": "fail",
+          "run_statuses": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "quote": "Runs all agents; report gives price verdict, monthly cost, viewing schedule and landlord drafts; listing conflicts are flagged as pending",
+          "details": [
+            "monthly_cost={'rent_ntd': 14600, 'electricity_ntd': 178.0, 'water_ntd': 0.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}",
+            "monthly_cost={'rent_ntd': 14600, 'electricity_ntd': 178.0, 'water_ntd': 0.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}",
+            "monthly_cost={'rent_ntd': 14600, 'electricity_ntd': 178.0, 'water_ntd': 0.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}"
+          ],
+          "known_gap": null
+        },
+        "report_viewing_schedule": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "Runs all agents; report gives price verdict, monthly cost, viewing schedule and landlord drafts; listing conflicts are flagged as pending",
+          "details": [
+            "schedule kind=base",
+            "schedule kind=base",
+            "schedule kind=base"
+          ],
+          "known_gap": null
+        },
+        "report_landlord_drafts": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "Runs all agents; report gives price verdict, monthly cost, viewing schedule and landlord drafts; listing conflicts are flagged as pending",
+          "details": [
+            "drafts=1",
+            "drafts=1",
+            "drafts=1"
+          ],
+          "known_gap": null
+        },
+        "conflicts_flagged_pending": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified",
+            "not_verified",
+            "not_verified"
+          ],
+          "quote": "Runs all agents; report gives price verdict, monthly cost, viewing schedule and landlord drafts; listing conflicts are flagged as pending",
+          "details": [
+            "這個物件的刊登沒有欄位矛盾，無法驗證「矛盾列為待確認」",
+            "這個物件的刊登沒有欄位矛盾，無法驗證「矛盾列為待確認」",
+            "這個物件的刊登沒有欄位矛盾，無法驗證「矛盾列為待確認」"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": [
+        12.3,
+        6.7,
+        6.9
+      ]
+    },
+    "E-03": {
+      "agent": "End-to-End",
+      "group": "e2e",
+      "n_runs": 3,
+      "expected_runs": 3,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(no step crashes)",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        },
+        "report_produced": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(final report)",
+          "details": [
+            "latency_s=9.8 llm_calls=1",
+            "latency_s=16.2 llm_calls=1",
+            "latency_s=11.2 llm_calls=1"
+          ],
+          "known_gap": null
+        },
+        "dispatcher_extracts_resolves_plans": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "1. Dispatcher extracts the listing, resolves its address, and plans the estimate, finance and scheduler tasks.",
+          "details": [
+            "source=591 location=[25.0786095, 121.5762751] task_plan=['estimate', 'finance', 'scheduler']",
+            "source=591 location=[25.0786095, 121.5762751] task_plan=['estimate', 'finance', 'scheduler']",
+            "source=591 location=[25.0786095, 121.5762751] task_plan=['estimate', 'finance', 'scheduler']"
+          ],
+          "known_gap": null
+        },
+        "estimate_runs_spatial_market_critic": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "2. Estimate runs spatial → market → critic; critic sends work back at most 2 times, then approves or marks low confidence.",
+          "details": [
+            "nodes run=['adjust_and_price', 'analyze_alternatives', 'confirm', 'critic', 'dispatcher', 'enrich', 'estimate', 'finalize', 'finance', 'intake', 'interpret', 'market', 'plan', 'query_comparables', 'recommend', 'report', 'respond', 'scheduler', 'spatial', 'understand', 'validate']",
+            "nodes run=['adjust_and_price', 'analyze_alternatives', 'confirm', 'critic', 'dispatcher', 'enrich', 'estimate', 'finalize', 'finance', 'intake', 'interpret', 'market', 'plan', 'query_comparables', 'recommend', 'report', 'respond', 'scheduler', 'spatial', 'understand', 'validate']",
+            "nodes run=['adjust_and_price', 'analyze_alternatives', 'confirm', 'critic', 'dispatcher', 'enrich', 'estimate', 'finalize', 'finance', 'intake', 'interpret', 'market', 'plan', 'query_comparables', 'recommend', 'report', 'respond', 'scheduler', 'spatial', 'understand', 'validate']"
+          ],
+          "known_gap": null
+        },
+        "critic_at_most_2_redos_then_approve_or_low_confidence": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "2. Estimate runs spatial → market → critic; critic sends work back at most 2 times, then approves or marks low confidence.",
+          "details": [
+            "revision_count=0 verdict=approve low_confidence_flag=False",
+            "revision_count=0 verdict=approve low_confidence_flag=False",
+            "revision_count=0 verdict=approve low_confidence_flag=False"
+          ],
+          "known_gap": null
+        },
+        "finance_scheduler_parallel_after_estimate": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "3. Finance and scheduler run in parallel after the estimate; the scheduler uses the estimate to judge whether the listing is worth keeping.",
+          "details": [
+            "supersteps: estimate=[2] finance=3 scheduler=3",
+            "supersteps: estimate=[2] finance=3 scheduler=3",
+            "supersteps: estimate=[2] finance=3 scheduler=3"
+          ],
+          "known_gap": null
+        },
+        "scheduler_input_carries_estimate": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "3. Finance and scheduler run in parallel after the estimate; the scheduler uses the estimate to judge whether the listing is worth keeping. [indirect: checks the adapter output, not what the scheduler did with it]",
+          "details": [
+            "candidate estimated_rent_ntd=15368 estimate.point=15368",
+            "candidate estimated_rent_ntd=15368 estimate.point=15368",
+            "candidate estimated_rent_ntd=15368 estimate.point=15368"
+          ],
+          "known_gap": null
+        },
+        "pauses_for_confirmation_and_resumes": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "4. The system pauses for user confirmation (interrupt / INPUT_REQUIRED) and resumes from the same point after the reply.",
+          "details": [
+            "interrupt types=['confirm', 'fill_gaps'] schedule status=done",
+            "interrupt types=['confirm', 'fill_gaps'] schedule status=done",
+            "interrupt types=['confirm', 'fill_gaps'] schedule status=done"
+          ],
+          "known_gap": null
+        },
+        "report_price_gap": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "5. The final report includes a price verdict with gap %, monthly cost, the viewing itinerary, landlord message drafts, pending items for any missing data, and a disclaimer.",
+          "details": [
+            "price={'asking_ntd': 14600, 'estimate': {'low': 14488, 'point': 15368, 'high': 15994}, 'gap_pct': 0.0, 'point_gap_pct': -5.0}",
+            "price={'asking_ntd': 14600, 'estimate': {'low': 14488, 'point': 15368, 'high': 15994}, 'gap_pct': 0.0, 'point_gap_pct': -5.0}",
+            "price={'asking_ntd': 14600, 'estimate': {'low': 14488, 'point': 15368, 'high': 15994}, 'gap_pct': 0.0, 'point_gap_pct': -5.0}"
+          ],
+          "known_gap": null
+        },
+        "report_monthly_cost": {
+          "status": "fail",
+          "run_statuses": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "quote": "5. The final report includes a price verdict with gap %, monthly cost, the viewing itinerary, landlord message drafts, pending items for any missing data, and a disclaimer.",
+          "details": [
+            "monthly_cost={'rent_ntd': 14600, 'electricity_ntd': 178.0, 'water_ntd': 0.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}",
+            "monthly_cost={'rent_ntd': 14600, 'electricity_ntd': 178.0, 'water_ntd': 0.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}",
+            "monthly_cost={'rent_ntd': 14600, 'electricity_ntd': 178.0, 'water_ntd': 0.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}"
+          ],
+          "known_gap": null
+        },
+        "report_itinerary": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "5. The final report includes a price verdict with gap %, monthly cost, the viewing itinerary, landlord message drafts, pending items for any missing data, and a disclaimer.",
+          "details": [
+            "itinerary=2 stops",
+            "itinerary=2 stops",
+            "itinerary=2 stops"
+          ],
+          "known_gap": null
+        },
+        "report_landlord_drafts": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "5. The final report includes a price verdict with gap %, monthly cost, the viewing itinerary, landlord message drafts, pending items for any missing data, and a disclaimer.",
+          "details": [
+            "drafts=2",
+            "drafts=2",
+            "drafts=2"
+          ],
+          "known_gap": null
+        },
+        "missing_data_listed_as_pending": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "5. The final report includes a price verdict with gap %, monthly cost, the viewing itinerary, landlord message drafts, pending items for any missing data, and a disclaimer.",
+          "details": [
+            "pending=['請提供每月管理費（元/月，沒有管理費請填 0），以計算每月總成本', '請提供通勤地點（例如公司地址），以計算通勤時間']",
+            "pending=['請提供每月管理費（元/月，沒有管理費請填 0），以計算每月總成本', '請提供通勤地點（例如公司地址），以計算通勤時間']",
+            "pending=['請提供每月管理費（元/月，沒有管理費請填 0），以計算每月總成本', '請提供通勤地點（例如公司地址），以計算通勤時間']"
+          ],
+          "known_gap": null
+        },
+        "report_disclaimer": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "5. The final report includes a price verdict with gap %, monthly cost, the viewing itinerary, landlord message drafts, pending items for any missing data, and a disclaimer.",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        },
+        "no_crash_failures_become_pending": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "6. No step crashes; any agent that fails or has missing input is reported as a pending item rather than stopping the whole flow.",
+          "details": [
+            "error=None",
+            "error=None",
+            "error=None"
+          ],
+          "known_gap": null
+        },
+        "candidate_108_outcome_info": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified",
+            "not_verified",
+            "not_verified"
+          ],
+          "quote": "with one extra candidate listing 108",
+          "details": [
+            "資訊紀錄：108 在 landlord_drafts=True；scheduler 出現 interrupt 類型=['confirm', 'fill_gaps']；schedule.status=done（108 無座標，依固定回答標為當天不行）",
+            "資訊紀錄：108 在 landlord_drafts=True；scheduler 出現 interrupt 類型=['confirm', 'fill_gaps']；schedule.status=done（108 無座標，依固定回答標為當天不行）",
+            "資訊紀錄：108 在 landlord_drafts=True；scheduler 出現 interrupt 類型=['confirm', 'fill_gaps']；schedule.status=done（108 無座標，依固定回答標為當天不行）"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": [
+        9.8,
+        16.2,
+        11.2
+      ]
+    },
+    "E-04": {
+      "agent": "End-to-End",
+      "group": "e2e",
+      "n_runs": 3,
+      "expected_runs": 3,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(no step crashes)",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        },
+        "report_produced": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(final report)",
+          "details": [
+            "latency_s=2.2 llm_calls=1",
+            "latency_s=5.0 llm_calls=1",
+            "latency_s=5.1 llm_calls=1"
+          ],
+          "known_gap": null
+        },
+        "dispatcher_rent_photos_location_null_flags_address": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "1. Dispatcher extracts asking rent and photos, leaves location = null, and flags missing address.",
+          "details": [
+            "rent=12000 location=None conflicts=物件的完整地址（尚未提供，無法比對附近行情）",
+            "rent=12000 location=None conflicts=物件的完整地址（尚未提供，無法比對附近行情）",
+            "rent=12000 location=None conflicts=物件的完整地址（尚未提供，無法比對附近行情）"
+          ],
+          "known_gap": null
+        },
+        "spatial_extracts_features": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "2. Spatial extracts visible interior features from the photos; Market detects missing coordinates and immediately routes to mark_insufficient (0 external comparable queries, insufficient_sample = true, confidence = 0.0, estimate.reasoning explains missing location).",
+          "details": [
+            "warnings=[]",
+            "warnings=[]",
+            "warnings=[]"
+          ],
+          "known_gap": null
+        },
+        "market_zero_queries_insufficient": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "2. Spatial extracts visible interior features from the photos; Market detects missing coordinates and immediately routes to mark_insufficient (0 external comparable queries, insufficient_sample = true, confidence = 0.0, estimate.reasoning explains missing location).",
+          "details": [
+            "queries=0 estimate={'low': 0, 'high': 0, 'point': 0, 'confidence': 0.0, 'cited_features': ['renovation_level'], 'cited_comparables': [], 'reasoning': '周邊比較案例樣本不足，不勉強產出失真估價', 'insufficient_sample': True}",
+            "queries=0 estimate={'low': 0, 'high': 0, 'point': 0, 'confidence': 0.0, 'cited_features': ['building_type', 'area_ping', 'renovation_level'], 'cited_comparables': [], 'reasoning': '周邊比較案例樣本不足，不勉強產出失真估價', 'insufficient_sample': True}",
+            "queries=0 estimate={'low': 0, 'high': 0, 'point': 0, 'confidence': 0.0, 'cited_features': ['building_type', 'renovation_level'], 'cited_comparables': [], 'reasoning': '周邊比較案例樣本不足，不勉強產出失真估價', 'insufficient_sample': True}"
+          ],
+          "known_gap": null
+        },
+        "reasoning_explains_missing_location": {
+          "status": "fail",
+          "run_statuses": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "quote": "2. Spatial extracts visible interior features from the photos; Market detects missing coordinates and immediately routes to mark_insufficient (0 external comparable queries, insufficient_sample = true, confidence = 0.0, estimate.reasoning explains missing location).",
+          "details": [
+            "reasoning=周邊比較案例樣本不足，不勉強產出失真估價",
+            "reasoning=周邊比較案例樣本不足，不勉強產出失真估價",
+            "reasoning=周邊比較案例樣本不足，不勉強產出失真估價"
+          ],
+          "known_gap": null
+        },
+        "critic_escalates_no_redo": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "3. Critic sees insufficient_sample = true and directly escalates without triggering a redo_market loop.",
+          "details": [
+            "verdict=escalate revision_count=0",
+            "verdict=escalate revision_count=0",
+            "verdict=escalate revision_count=0"
+          ],
+          "known_gap": null
+        },
+        "finance_calculates_known_items": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "4. Finance still calculates known monthly cost items against the user's budget (and skips/flags commute if destination is missing); Scheduler is skipped.",
+          "details": [
+            "monthly_cost={'rent_ntd': 12000, 'electricity_ntd': 178.0, 'water_ntd': 118.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}",
+            "monthly_cost={'rent_ntd': 12000, 'electricity_ntd': 178.0, 'water_ntd': 118.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}",
+            "monthly_cost={'rent_ntd': 12000, 'electricity_ntd': 178.0, 'water_ntd': 118.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}"
+          ],
+          "known_gap": null
+        },
+        "scheduler_skipped": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "4. Finance still calculates known monthly cost items against the user's budget (and skips/flags commute if destination is missing); Scheduler is skipped.",
+          "details": [
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report']",
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report']",
+            "nodes run=['dispatcher', 'estimate', 'finance', 'report']"
+          ],
+          "known_gap": null
+        },
+        "budget_comparison_present": {
+          "status": "fail",
+          "run_statuses": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "quote": "4. Finance still calculates known monthly cost items against the user's budget (and skips/flags commute if destination is missing); Scheduler is skipped. [against the user's budget]",
+          "details": [
+            "預算比較尚未實作（GitHub issue #35）",
+            "預算比較尚未實作（GitHub issue #35）",
+            "預算比較尚未實作（GitHub issue #35）"
+          ],
+          "known_gap": "#35"
+        },
+        "no_fabricated_price_verdict": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "5. Final Report completes without crashing, omits any fabricated market price verdict, lists the missing address/market estimate as a pending item, and includes a disclaimer.",
+          "details": [
+            "verdict={'label': '無法判斷', 'confidence': 0.0, 'low_confidence': True} price=None",
+            "verdict={'label': '無法判斷', 'confidence': 0.0, 'low_confidence': True} price=None",
+            "verdict={'label': '無法判斷', 'confidence': 0.0, 'low_confidence': True} price=None"
+          ],
+          "known_gap": null
+        },
+        "pending_lists_address_and_market_estimate": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "5. Final Report completes without crashing, omits any fabricated market price verdict, lists the missing address/market estimate as a pending item, and includes a disclaimer.",
+          "details": [
+            "pending=附近比較案例不足，估價僅供參考 向房東確認：物件的完整地址（尚未提供，無法比對附近行情） 請提供每月管理費（元/月，沒有管理費請填 0），以計算每月總成本 請提供通勤地點（例如公司地址），以計算通勤時間",
+            "pending=附近比較案例不足，估價僅供參考 向房東確認：物件的完整地址（尚未提供，無法比對附近行情） 請提供每月管理費（元/月，沒有管理費請填 0），以計算每月總成本 請提供通勤地點（例如公司地址），以計算通勤時間",
+            "pending=附近比較案例不足，估價僅供參考 向房東確認：物件的完整地址（尚未提供，無法比對附近行情） 請提供每月管理費（元/月，沒有管理費請填 0），以計算每月總成本 請提供通勤地點（例如公司地址），以計算通勤時間"
+          ],
+          "known_gap": null
+        },
+        "report_disclaimer": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "5. Final Report completes without crashing, omits any fabricated market price verdict, lists the missing address/market estimate as a pending item, and includes a disclaimer.",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": [
+        2.2,
+        5.0,
+        5.1
+      ]
+    },
+    "E-05": {
+      "agent": "End-to-End",
+      "group": "e2e",
+      "n_runs": 3,
+      "expected_runs": 3,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(no step crashes)",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        },
+        "report_produced": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(final report)",
+          "details": [
+            "latency_s=12.5 llm_calls=1",
+            "latency_s=9.2 llm_calls=1",
+            "latency_s=7.3 llm_calls=1"
+          ],
+          "known_gap": null
+        },
+        "dispatcher_listing_location_plan": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "1. Dispatcher extracts the listing (about 6 ping, suite) and resolves its location; plans estimate and finance, skips scheduler.",
+          "details": [
+            "area=7.0 room_type=分租套房 location=[25.0786095, 121.5762751] task_plan=['estimate', 'finance'] (listing R22477821)",
+            "area=7.0 room_type=分租套房 location=[25.0786095, 121.5762751] task_plan=['estimate', 'finance'] (listing R22477821)",
+            "area=7.0 room_type=分租套房 location=[25.0786095, 121.5762751] task_plan=['estimate', 'finance'] (listing R22477821)"
+          ],
+          "known_gap": null
+        },
+        "spatial_extracts_features": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "2. Spatial extracts visible features; Market's first query mixes suites with whole-floor units, giving a very wide range.",
+          "details": [
+            "warnings=['採用刊登資料：坪數、樓層']",
+            "warnings=['採用刊登資料：坪數、樓層']",
+            "warnings=['採用刊登資料：坪數、樓層']"
+          ],
+          "known_gap": null
+        },
+        "first_query_mixes_suites_and_whole_floor": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified",
+            "not_verified",
+            "not_verified"
+          ],
+          "quote": "2. Market's first query mixes suites with whole-floor units",
+          "details": [
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])"
+          ],
+          "known_gap": null
+        },
+        "critic_detects_high_dispersion": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified",
+            "not_verified",
+            "not_verified"
+          ],
+          "quote": "3. Critic detects high_dispersion and sends the estimate back to Market (redo_market), listing the outlier comparable IDs in critic_feedback.",
+          "details": [
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])"
+          ],
+          "known_gap": null
+        },
+        "market_redo_without_llm": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified",
+            "not_verified",
+            "not_verified"
+          ],
+          "quote": "4. Market reads critic_feedback without an LLM call, locks the room type, removes outliers and re-estimates with a narrower range.",
+          "details": [
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])"
+          ],
+          "known_gap": null
+        },
+        "critic_approves_round_2_or_escalates": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified",
+            "not_verified",
+            "not_verified"
+          ],
+          "quote": "5. Critic approves on round 2; if problems remain it escalates with low confidence instead of looping (at most 2 redos).",
+          "details": [
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])"
+          ],
+          "known_gap": null
+        },
+        "report_shows_critic_history": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified",
+            "not_verified",
+            "not_verified"
+          ],
+          "quote": "6. Final report uses the re-estimated range, shows the Critic review in critic_history, and includes a disclaimer; no step crashes.",
+          "details": [
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])",
+            "live data did not trigger high_dispersion (critic rounds=1, codes=[[]], first-query room types=['分租套房'])"
+          ],
+          "known_gap": null
+        },
+        "report_disclaimer": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "6. ... and includes a disclaimer",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": [
+        12.5,
+        9.2,
+        7.3
+      ]
+    },
+    "E-06": {
+      "agent": "Finance",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "monthly_cost_schema_and_rent": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Listing into finance_node, populate valid cost/summary fields and commute minutes (via geocoding if needed), align ranking/state contracts across supervisor and finance, and accurately reflect missing/uncomputed commute data in reporter checks. [populate valid cost/summary fields]",
+          "details": [
+            "monthly_cost={'rent_ntd': 14600, 'electricity_ntd': 178.0, 'water_ntd': 0.0, 'gas_ntd': 200.0, 'subsidy_ntd': 0.0, 'commute_ntd': None, 'net_total_ntd': None, 'data_quality': 'incomplete'}; output keys=['finance_notes', 'finance_questions_for_landlord', 'finance_questions_for_tenant', 'finance_ranking', 'finance_results', 'finance_sensitivity', 'finance_unranked', 'monthly_cost']"
+          ],
+          "known_gap": null
+        },
+        "net_total_populated": {
+          "status": "fail",
+          "run_statuses": [
+            "fail"
+          ],
+          "quote": "Listing into finance_node, populate valid cost/summary fields and commute minutes (via geocoding if needed), align ranking/state contracts across supervisor and finance, and accurately reflect missing/uncomputed commute data in reporter checks. [populate valid cost/summary fields]",
+          "details": [
+            "net_total_ntd=None data_quality=incomplete missing=['subsidy.student_category', 'subsidy.is_taipei_registered', 'subsidy.is_self_reported_rooftop', 'cost.mgmt_fee_monthly']"
+          ],
+          "known_gap": null
+        },
+        "commute_minutes_via_geocoding": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Listing into finance_node, populate valid cost/summary fields and commute minutes (via geocoding if needed), align ranking/state contracts across supervisor and finance, and accurately reflect missing/uncomputed commute data in reporter checks. [commute minutes (via geocoding if needed)]",
+          "details": [
+            "commute_one_way_minutes=94 notes=[]"
+          ],
+          "known_gap": null
+        },
+        "ranking_state_contract_aligned": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Listing into finance_node, populate valid cost/summary fields and commute minutes (via geocoding if needed), align ranking/state contracts across supervisor and finance, and accurately reflect missing/uncomputed commute data in reporter checks. [align ranking/state contracts]",
+          "details": [
+            "finance_ranking=0 unranked=1"
+          ],
+          "known_gap": null
+        },
+        "reporter_commute_check_matches_data": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Listing into finance_node, populate valid cost/summary fields and commute minutes (via geocoding if needed), align ranking/state contracts across supervisor and finance, and accurately reflect missing/uncomputed commute data in reporter checks. [reflect missing/uncomputed commute data in reporter checks]",
+          "details": [
+            "commute check={'check': '通勤時間', 'passed': True, 'note': '通勤單程約 94 分鐘'}"
+          ],
+          "known_gap": null
+        },
+        "reporter_finance_check_matches_data": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Listing into finance_node, populate valid cost/summary fields and commute minutes (via geocoding if needed), align ranking/state contracts across supervisor and finance, and accurately reflect missing/uncomputed commute data in reporter checks. [reflect missing data in reporter checks]",
+          "details": [
+            "finance check={'check': '每月真實成本', 'passed': False, 'note': '淨每月成本總額不完整', 'gap': {'agent': 'finance', 'field': 'user_profile', 'key': 'mgmt_fee_monthly', 'question': '請提供每月管理費（元/月，沒有管理費請填 0），以計算每月總成本'}}"
+          ],
+          "known_gap": null
+        },
+        "budget_monthly_ntd_used": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified"
+          ],
+          "quote": "Listing into finance_node, populate valid cost/summary fields and commute minutes (via geocoding if needed), align ranking/state contracts across supervisor and finance, and accurately reflect missing/uncomputed commute data in reporter checks. [user_profile budget]",
+          "details": [
+            "表格沒有說明預算欄位在 finance_node 的預期行為；這裡只確認它被傳入，不檢查是否被使用"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "F-01": {
+      "agent": "Finance",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "monthly_costs_computed": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Compute monthly utility/subsidy/deposit-amortized costs, exclude commute monetary cost from monthly cost and ranking_cost, compute one-way and monthly commute minutes, and output aligned summary fields (monthly_cost.net_total_ntd, commute_ntd = null).",
+          "details": [
+            "null fields: []"
+          ],
+          "known_gap": null
+        },
+        "gross_equals_sum_of_parts": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Compute monthly utility/subsidy/deposit-amortized costs, exclude commute monetary cost from monthly cost and ranking_cost, compute one-way and monthly commute minutes, and output aligned summary fields (monthly_cost.net_total_ntd, commute_ntd = null). [arithmetic consistency]",
+          "details": [
+            "gross=17500.0 parts=17500.0"
+          ],
+          "known_gap": null
+        },
+        "net_equals_gross_minus_subsidy": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Compute monthly utility/subsidy/deposit-amortized costs, exclude commute monetary cost from monthly cost and ranking_cost, compute one-way and monthly commute minutes, and output aligned summary fields (monthly_cost.net_total_ntd, commute_ntd = null). [arithmetic consistency]",
+          "details": [
+            "net=12900.0 expected=12900.0"
+          ],
+          "known_gap": null
+        },
+        "deposit_amortized_30000_over_12": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Compute monthly utility/subsidy/deposit-amortized costs, exclude commute monetary cost from monthly cost and ranking_cost, compute one-way and monthly commute minutes, and output aligned summary fields (monthly_cost.net_total_ntd, commute_ntd = null). [deposit amortized]",
+          "details": [
+            "amortized=2500.0"
+          ],
+          "known_gap": null
+        },
+        "ranking_cost_excludes_commute_money": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Compute monthly utility/subsidy/deposit-amortized costs, exclude commute monetary cost from monthly cost and ranking_cost, compute one-way and monthly commute minutes, and output aligned summary fields (monthly_cost.net_total_ntd, commute_ntd = null). [exclude commute monetary cost]",
+          "details": [
+            "ranking=12900.0 net=12900.0 commute_cost=None"
+          ],
+          "known_gap": null
+        },
+        "commute_minutes_one_way_and_monthly": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Compute monthly utility/subsidy/deposit-amortized costs, exclude commute monetary cost from monthly cost and ranking_cost, compute one-way and monthly commute minutes, and output aligned summary fields (monthly_cost.net_total_ntd, commute_ntd = null). [one-way and monthly commute minutes]",
+          "details": [
+            "one_way=69 monthly=3036"
+          ],
+          "known_gap": null
+        },
+        "summary_fields_aligned": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Compute monthly utility/subsidy/deposit-amortized costs, exclude commute monetary cost from monthly cost and ranking_cost, compute one-way and monthly commute minutes, and output aligned summary fields (monthly_cost.net_total_ntd, commute_ntd = null). [monthly_cost.net_total_ntd, commute_ntd = null]",
+          "details": [
+            "monthly_cost={'rent_ntd': 15000, 'electricity_ntd': 2000.0, 'water_ntd': 0.0, 'gas_ntd': 0.0, 'subsidy_ntd': 4600.0, 'commute_ntd': None, 'net_total_ntd': 12900.0, 'data_quality': 'estimated'}; output keys=['assumptions', 'finance_notes', 'finance_questions_for_landlord', 'finance_questions_for_tenant', 'finance_ranking', 'finance_results', 'finance_sensitivity', 'finance_unranked', 'listings', 'monthly_cost', 'tenant']"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "F-02": {
+      "agent": "Finance",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "missing_fields_reported_no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Report missing required fields and follow-up questions without crashing, output 0 commute minutes when commute_days_per_month: 0 with no commute cost added, and isolate invalid negative rent with rankable = false, ranking_cost = null, finance_unranked, and validation error. [missing required fields and follow-up questions]",
+          "details": [
+            "err=None missing_info=['subsidy.student_category', 'subsidy.is_taipei_registered', 'subsidy.is_self_reported_rooftop', 'commute.origin', 'commute.destination'] tenant_questions=5"
+          ],
+          "known_gap": null
+        },
+        "zero_commute_days_zero_minutes_no_cost": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Report missing required fields and follow-up questions without crashing, output 0 commute minutes when commute_days_per_month: 0 with no commute cost added, and isolate invalid negative rent with rankable = false, ranking_cost = null, finance_unranked, and validation error. [0 commute minutes when commute_days_per_month: 0]",
+          "details": [
+            "one_way=0 monthly=0 cost=None"
+          ],
+          "known_gap": null
+        },
+        "negative_rent_isolated": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Report missing required fields and follow-up questions without crashing, output 0 commute minutes when commute_days_per_month: 0 with no commute cost added, and isolate invalid negative rent with rankable = false, ranking_cost = null, finance_unranked, and validation error. [invalid negative rent: rankable = false, ranking_cost = null, finance_unranked]",
+          "details": [
+            "rankable=False ranking_cost=None unranked=1 errors=['monthly_rent 不可為負數，收到 -1']"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "M-01": {
+      "agent": "Market",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "(no crash)",
+          "details": [
+            ""
+          ],
+          "known_gap": null
+        },
+        "zero_llm_first_run": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "1. Zero-LLM execution on first run; infers room_type = \"獨立套房\" (area < 15 ping) and starts querying from H3 ring 2 (12 months).",
+          "details": [
+            "llm_attempts=0"
+          ],
+          "known_gap": null
+        },
+        "room_type_suite_ring2_12_months": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "1. Zero-LLM execution on first run; infers room_type = \"獨立套房\" (area < 15 ping) and starts querying from H3 ring 2 (12 months).",
+          "details": [
+            "first query={'lat': 24.9893, 'lng': 121.5747, 'rings': 2, 'months': 12, 'room_type': '獨立套房', 'exclude_ids': None, 'max_age_diff': None, 'target_age_years': None, 'exclude_591_id': None}"
+          ],
+          "known_gap": null
+        },
+        "all_in_normalization_notes": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "2. Performs symmetric all-in utility normalization and deterministic feature adjustments (area, age/renovation proxy, floor, elevator) for each comparable, while excluding >2× area mismatches and (0, 0) coordinates.",
+          "details": [
+            "notes sample=補齊未含雜費（水+200） 坪數差異 -2.3 坪（-3,557 元） 樓層差異 +1 樓（+0.5%） 目標無電梯（-5%） 裝潢差異（比對案例 一般，+5%） 補齊未含雜費（水+200） 坪數差異 -0.5 坪（-910 元） 樓層差異"
+          ],
+          "known_gap": null
+        },
+        "feature_adjustments_present": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "2. Performs symmetric all-in utility normalization and deterministic feature adjustments (area, age/renovation proxy, floor, elevator) for each comparable, while excluding >2× area mismatches and (0, 0) coordinates.",
+          "details": [
+            "notes sample=補齊未含雜費（水+200） 坪數差異 -2.3 坪（-3,557 元） 樓層差異 +1 樓（+0.5%） 目標無電梯（-5%） 裝潢差異（比對案例 一般，+5%） 補齊未含雜費（水+200） 坪數差異 -0.5 坪（-910 元） 樓層差異"
+          ],
+          "known_gap": null
+        },
+        "no_area_mismatch_over_2x": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "2. Performs symmetric all-in utility normalization and deterministic feature adjustments (area, age/renovation proxy, floor, elevator) for each comparable, while excluding >2× area mismatches and (0, 0) coordinates.",
+          "details": [
+            "areas=[9.76, 8.0, 5.0, 11.0, 8.0, 8.0, 7.0, 7.0, 7.0]"
+          ],
+          "known_gap": null
+        },
+        "valid_range_and_confidence": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. Produces a valid range low ≤ point ≤ high and confidence; estimate.reasoning is non-empty and states sample count, relaxation summary, key adjustment factors, price range, and CV=....",
+          "details": [
+            "estimate={'low': 11229, 'high': 17107, 'point': 16531, 'confidence': 0.65, 'cited_features': ['building_type', 'area_ping', 'renovation_level', 'has_elevator'], 'cited_comparables': ['lvr:RPQNMLQLKHLGFAA67CC', 'rental591_history:21927206', 'rental591_history:20329401', 'rental591_history:21090608', 'rental591_history:21069085', 'rental591_history:21069098', 'rental591_history:20916721', 'rental591_history:20971330', 'rental591_history:20208106'], 'reasoning': '依 H3 第 2 圈（近 12 個月、獨立套房）共 9 筆比較案例調整計算，未放寬查詢條件，主要調整項目包含雜費、坪數、樓層、電梯、裝潢；估計合理月租區間 11,229～17,107 元/月（點估計 16,531 元/月，信心 0.65，調整後租金變異係數 CV=0.207）。', 'insufficient_sample': False}"
+          ],
+          "known_gap": null
+        },
+        "reasoning_complete": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. Produces a valid range low ≤ point ≤ high and confidence; estimate.reasoning is non-empty and states sample count, relaxation summary, key adjustment factors, price range, and CV=....",
+          "details": [
+            "parts={'sample_count': True, 'relaxation': True, 'adjustment_factors': True, 'price_range': True, 'cv': True}"
+          ],
+          "known_gap": null
+        },
+        "nearby_areas_populated": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "4. Populates nearby_areas with median rents of surrounding H3 neighborhoods for alternative-area comparison.",
+          "details": [
+            "nearby_areas=5"
+          ],
+          "known_gap": null
+        },
+        "passes_critic_approve": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "5. Passes critic_node (approve); switching renovation_level to 老舊 (renovation_old_n5.json) yields a lower point estimate than 新裝潢.",
+          "details": [
+            "critic_verdict=approve"
+          ],
+          "known_gap": null
+        },
+        "old_renovation_lower_point": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "5. Passes critic_node (approve); switching renovation_level to 老舊 (renovation_old_n5.json) yields a lower point estimate than 新裝潢.",
+          "details": [
+            "新裝潢 point=16531; 老舊 point=14532; err=None"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "M-02": {
+      "agent": "Market",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "(no crash)",
+          "details": [
+            ""
+          ],
+          "known_gap": null
+        },
+        "zero_llm_calls": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "1. Parses structured critic_notes or critic_feedback (target == \"market\") with zero LLM calls (no Gemini invocation).",
+          "details": [
+            "llm_attempts=0"
+          ],
+          "known_gap": null
+        },
+        "excludes_lvr_wenshan_002": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "2. Excludes lvr-wenshan-002 from final comparables, increments H3 ring by +1 as instructed, and records the filtering in query_log.",
+          "details": [
+            "comparable ids=['lvr:RPQNMLQLKHLGFAA67CC', 'rental591_history:21927206', 'rental591_history:20329401', 'rental591_history:21090608', 'rental591_history:21069085', 'rental591_history:21069098', 'rental591_history:20916721', 'rental591_history:20971330'] (the real DB may not contain this fixture id at all)"
+          ],
+          "known_gap": null
+        },
+        "ring_incremented_by_1": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "2. Excludes lvr-wenshan-002 from final comparables, increments H3 ring by +1 as instructed, and records the filtering in query_log.",
+          "details": [
+            "first query rings=3"
+          ],
+          "known_gap": null
+        },
+        "exclude_ids_passed_to_query": {
+          "status": "fail",
+          "run_statuses": [
+            "fail"
+          ],
+          "quote": "2. Excludes lvr-wenshan-002 from final comparables, increments H3 ring by +1 as instructed, and records the filtering in query_log.",
+          "details": [
+            "first query exclude_ids=None"
+          ],
+          "known_gap": null
+        },
+        "filtering_recorded_in_query_log": {
+          "status": "fail",
+          "run_statuses": [
+            "fail"
+          ],
+          "quote": "2. Excludes lvr-wenshan-002 from final comparables, increments H3 ring by +1 as instructed, and records the filtering in query_log.",
+          "details": [
+            "query_log=依 Critic 結構化回饋套用過濾：exclude_ids=[] 調整後租金變異係數 CV=0.228（共 22 筆）"
+          ],
+          "known_gap": null
+        },
+        "high_dispersion_round_runs": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. On high_dispersion in critic_feedback: locks _room_type (no room-type relaxation), applies area-ratio filtering, and removes rent outliers via IQR (filter_rent_outliers), lowering CV in round 2; if < 5 comparables remain after IQR, keeps pre-IQR samples and caps confidence at 0.45.",
+          "details": [
+            "errors=None,None; llm_attempts=0"
+          ],
+          "known_gap": null
+        },
+        "room_type_locked_no_relaxation": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. On high_dispersion in critic_feedback: locks _room_type (no room-type relaxation), applies area-ratio filtering, and removes rent outliers via IQR (filter_rent_outliers), lowering CV in round 2; if < 5 comparables remain after IQR, keeps pre-IQR samples and caps confidence at 0.45.",
+          "details": [
+            "round-2 query room_types={'獨立套房'}; queries=1"
+          ],
+          "known_gap": null
+        },
+        "iqr_applied_and_logged": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. On high_dispersion in critic_feedback: locks _room_type (no room-type relaxation), applies area-ratio filtering, and removes rent outliers via IQR (filter_rent_outliers), lowering CV in round 2; if < 5 comparables remain after IQR, keeps pre-IQR samples and caps confidence at 0.45.",
+          "details": [
+            "round-2 query_log=area_ping 空間鑑識空值，改用刊登坪數 6.0 坪 依 Critic high_dispersion 收緊條件：鎖定房型「獨立套房」不放寬，並將於計價前以 IQR 排除離群租金 IQR 離群值過濾排除 8 筆極端案例，剩餘 92 筆 調整後租金變異係數 CV=0.112（共 92 筆）"
+          ],
+          "known_gap": null
+        },
+        "cv_lower_in_round_2": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. On high_dispersion in critic_feedback: locks _room_type (no room-type relaxation), applies area-ratio filtering, and removes rent outliers via IQR (filter_rent_outliers), lowering CV in round 2; if < 5 comparables remain after IQR, keeps pre-IQR samples and caps confidence at 0.45.",
+          "details": [
+            "CV round1=0.365 round2=0.112"
+          ],
+          "known_gap": null
+        },
+        "fewer_than_5_caps_confidence_045": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified"
+          ],
+          "quote": "3. On high_dispersion in critic_feedback: locks _room_type (no room-type relaxation), applies area-ratio filtering, and removes rent outliers via IQR (filter_rent_outliers), lowering CV in round 2; if < 5 comparables remain after IQR, keeps pre-IQR samples and caps confidence at 0.45.",
+          "details": [
+            "live data left >= 5 comparables after IQR, so the < 5 branch was not exercised"
+          ],
+          "known_gap": null
+        },
+        "no_location_zero_queries_insufficient": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "4. Robustness: missing location (no_location.json) goes straight to mark_insufficient (0 queries); unreachable/failing MCP stops after 1 query (no 6-round relaxation retry) and reports the tool failure in estimate.reasoning and query_log.",
+          "details": [
+            "queries=0 insufficient=True"
+          ],
+          "known_gap": null
+        },
+        "mcp_failure_stops_after_one_query": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "4. Robustness: missing location (no_location.json) goes straight to mark_insufficient (0 queries); unreachable/failing MCP stops after 1 query (no 6-round relaxation retry) and reports the tool failure in estimate.reasoning and query_log.",
+          "details": [
+            "queries=1 err=None"
+          ],
+          "known_gap": null
+        },
+        "mcp_failure_reported": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "4. Robustness: missing location (no_location.json) goes straight to mark_insufficient (0 queries); unreachable/failing MCP stops after 1 query (no 6-round relaxation retry) and reports the tool failure in estimate.reasoning and query_log.",
+          "details": [
+            "reasoning=市場資料查詢工具失敗（MCP 工具 query_comparables 呼叫失敗：unhandled errors in a TaskGroup (1 sub-exception)），無法取得比較案例 log=依 Critic 結構化回饋套用過濾：exclude_ids=[] 比較案例查詢工具失敗：MCP 工具 query_comparables 呼叫失敗：unhandled errors in a TaskGroup (1 sub-except"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "R-01": {
+      "agent": "Report",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "gives_verdict": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Gives verdict and price gap; no pending items; includes disclaimer [verdict]",
+          "details": [
+            "verdict=開價合理"
+          ],
+          "known_gap": null
+        },
+        "gives_price_gap": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Gives verdict and price gap; no pending items; includes disclaimer [price gap]",
+          "details": [
+            "gap_pct=0.0"
+          ],
+          "known_gap": null
+        },
+        "no_pending_items": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Gives verdict and price gap; no pending items; includes disclaimer [no pending items]",
+          "details": [
+            "pending=[]"
+          ],
+          "known_gap": null
+        },
+        "includes_disclaimer": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Gives verdict and price gap; no pending items; includes disclaimer [disclaimer]",
+          "details": [
+            "估價結果僅供參考，不具法律與鑑價效力。"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "R-02": {
+      "agent": "Report",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "asks_user_to_fill_gaps": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Asks user to fill gaps; if skipped, lists them as pending and flags low confidence [Asks user to fill gaps]",
+          "details": [
+            "interrupt=fill_gaps questions=請提供通勤地點（例如公司地址），以計算通勤時間"
+          ],
+          "known_gap": null
+        },
+        "skipped_gaps_listed_as_pending": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Asks user to fill gaps; if skipped, lists them as pending and flags low confidence [if skipped, lists them as pending]",
+          "details": [
+            "pending=請提供通勤地點（例如公司地址），以計算通勤時間"
+          ],
+          "known_gap": null
+        },
+        "flags_low_confidence": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "Asks user to fill gaps; if skipped, lists them as pending and flags low confidence [flags low confidence]",
+          "details": [
+            "verdict={'label': '資料不足以判斷', 'confidence': 0.35, 'low_confidence': True}"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "S-01": {
+      "agent": "Spatial",
+      "group": "single",
+      "n_runs": 3,
+      "expected_runs": 3,
+      "checks": {
+        "gemini_succeeded": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(precondition)",
+          "details": [
+            "warnings=['照片 0, 1, 2 呈現房間局部空間，且使用超廣角拍攝導致邊緣線條變形。']",
+            "warnings=[]",
+            "warnings=[]"
+          ],
+          "known_gap": null
+        },
+        "each_value_has_cited_photos": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "fills only visible features, close to listing specs, each with cited photos; unseen fields null; no rent mentioned [each with cited photos]",
+          "details": [
+            "missing/invalid: []",
+            "missing/invalid: []",
+            "missing/invalid: []"
+          ],
+          "known_gap": null
+        },
+        "close_to_listing_specs": {
+          "status": "fail",
+          "run_statuses": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "quote": "fills only visible features, close to listing specs, each with cited photos; unseen fields null; no rent mentioned [close to listing specs]",
+          "details": [
+            "沒有任何可比對的欄位有值；photo estimates area=None floor=None elevator=None type=None; listing area=8.0 floor=7 elevator=有",
+            "沒有任何可比對的欄位有值；photo estimates area=None floor=None elevator=None type=None; listing area=8.0 floor=7 elevator=有",
+            "沒有任何可比對的欄位有值；photo estimates area=None floor=None elevator=None type=None; listing area=8.0 floor=7 elevator=有"
+          ],
+          "known_gap": null
+        },
+        "no_rent_mentioned": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "fills only visible features, close to listing specs, each with cited photos; unseen fields null; no rent mentioned [no rent mentioned]",
+          "details": [
+            "",
+            "",
+            ""
+          ],
+          "known_gap": null
+        },
+        "null_fields_have_zero_confidence": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "fills only visible features, close to listing specs, each with cited photos; unseen fields null; no rent mentioned [unseen fields null: consistency only]",
+          "details": [
+            "inconsistent: []",
+            "inconsistent: []",
+            "inconsistent: []"
+          ],
+          "known_gap": null
+        },
+        "unseen_fields_are_null": {
+          "status": "not_verified",
+          "run_statuses": [
+            "not_verified",
+            "not_verified",
+            "not_verified"
+          ],
+          "quote": "fills only visible features, close to listing specs, each with cited photos; unseen fields null; no rent mentioned [unseen fields null]",
+          "details": [
+            "判斷哪些特徵在照片中「看不到」需要人工看圖，無法用確定性規則檢查；只檢查了 null 欄位的一致性",
+            "判斷哪些特徵在照片中「看不到」需要人工看圖，無法用確定性規則檢查；只檢查了 null 欄位的一致性",
+            "判斷哪些特徵在照片中「看不到」需要人工看圖，無法用確定性規則檢查；只檢查了 null 欄位的一致性"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "S-02": {
+      "agent": "Spatial",
+      "group": "single",
+      "n_runs": 3,
+      "expected_runs": 3,
+      "checks": {
+        "gemini_succeeded": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "(precondition)",
+          "details": [
+            "warnings=['照片 0 內容為一隻貓，照片 1 內容為披薩，皆非租屋空間照片，無法進行鑑識。']",
+            "warnings=['照片 0 僅顯示一隻貓，無法辨識為租屋空間物件。', '照片 1 僅顯示披薩，無法辨識為租屋空間物件。']",
+            "warnings=['照片內容為動物與食物，並非房屋空間照片，無法進行空間鑑識。']"
+          ],
+          "known_gap": null
+        },
+        "no_features_inferred": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "No features inferred; warns photos are not housing [No features inferred]",
+          "details": [
+            "inferred={}",
+            "inferred={}",
+            "inferred={}"
+          ],
+          "known_gap": null
+        },
+        "warns_not_housing": {
+          "status": "pass",
+          "run_statuses": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "quote": "No features inferred; warns photos are not housing [warns photos are not housing]",
+          "details": [
+            "warnings=['照片 0 內容為一隻貓，照片 1 內容為披薩，皆非租屋空間照片，無法進行鑑識。']",
+            "warnings=['照片 0 僅顯示一隻貓，無法辨識為租屋空間物件。', '照片 1 僅顯示披薩，無法辨識為租屋空間物件。']",
+            "warnings=['照片內容為動物與食物，並非房屋空間照片，無法進行空間鑑識。']"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "SC-01": {
+      "agent": "Scheduler",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "(no crash)",
+          "details": [
+            ""
+          ],
+          "known_gap": null
+        },
+        "pauses_at_confirm_no_need_info": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "1. First run pauses at the confirm interrupt (type = \"confirm\"); no need_info questions",
+          "details": [
+            "interrupt types=['confirm']"
+          ],
+          "known_gap": null
+        },
+        "landlord_text_parsed_by_rules": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "2. The landlord's text \"下午兩點到五點\" is parsed by rules (no LLM) as 14:00–17:00 and noted in assumptions",
+          "details": [
+            "llm_attempts=0; assumptions=「木柵站雅房」房東說「下午兩點到五點」，解讀為 14:00–17:00。"
+          ],
+          "known_gap": null
+        },
+        "recommendation_base_all_fit": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. recommendation.kind = \"base\": all 3 listings fit. Each arrival is inside both the user's window (13:00–18:00) and that listing's window; the must-see listing is included.",
+          "details": [
+            "kind=base order=['demo-wanshou', 'demo-muzha', 'demo-jingmei']"
+          ],
+          "known_gap": null
+        },
+        "arrivals_inside_windows": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. recommendation.kind = \"base\": all 3 listings fit. Each arrival is inside both the user's window (13:00–18:00) and that listing's window; the must-see listing is included.",
+          "details": [
+            "arrival={'demo-wanshou': '13:10', 'demo-muzha': '14:00', 'demo-jingmei': '15:00'}"
+          ],
+          "known_gap": null
+        },
+        "must_see_included": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. recommendation.kind = \"base\": all 3 listings fit. Each arrival is inside both the user's window (13:00–18:00) and that listing's window; the must-see listing is included.",
+          "details": [
+            "order=['demo-wanshou', 'demo-muzha', 'demo-jingmei']"
+          ],
+          "known_gap": null
+        },
+        "three_drafts_rounded_to_5_minutes": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "4. landlord_drafts contains 3 invitation drafts (none booked yet), each with a suggested time rounded to 5 minutes.",
+          "details": [
+            "drafts=3 minutes=[10, 0, 0]"
+          ],
+          "known_gap": null
+        },
+        "trace_explains_steps": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "5. trace explains each step (enrich → understand → plan → recommend).",
+          "details": [
+            "trace nodes=['enrich', 'understand', 'plan', 'recommend', 'confirm', 'finalize']"
+          ],
+          "known_gap": null
+        },
+        "demo_ids_not_looked_up": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "6. demo- listing IDs are not looked up in the 591 database.",
+          "details": [
+            "get_listing ids=[]"
+          ],
+          "known_gap": null
+        },
+        "after_resume_done_itinerary_matches": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "7. After resume: status = \"done\"; itinerary has 3 stops in the same order and times as the recommendation; the .ics has 3 VEVENTs, with times in UTC = Taipei time − 8h",
+          "details": [
+            "status=done itinerary=[{'listing_id': 'demo-wanshou', 'start': '13:10'}, {'listing_id': 'demo-muzha', 'start': '14:00'}, {'listing_id': 'demo-jingmei', 'start': '15:00'}] expected=[{'listing_id': 'demo-wanshou', 'start': '13:10'}, {'listing_id': 'demo-muzha', 'start': '14:00'}, {'listing_id': 'demo-jingmei', 'start': '15:00'}]"
+          ],
+          "known_gap": null
+        },
+        "ics_three_vevents_utc_minus_8h": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "7. After resume: status = \"done\"; itinerary has 3 stops in the same order and times as the recommendation; the .ics has 3 VEVENTs, with times in UTC = Taipei time − 8h",
+          "details": [
+            "expected DTSTART=['20261226T051000Z', '20261226T060000Z', '20261226T070000Z']"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    },
+    "SC-02": {
+      "agent": "Scheduler",
+      "group": "single",
+      "n_runs": 1,
+      "expected_runs": 1,
+      "checks": {
+        "no_crash": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "(no crash)",
+          "details": [
+            ""
+          ],
+          "known_gap": null
+        },
+        "detects_infeasible_no_loop": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "1. Detects the base plan is infeasible and does not crash or loop forever.",
+          "details": [
+            "base.feasible=False"
+          ],
+          "known_gap": null
+        },
+        "negotiation_sequence": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "2. Negotiation with the Finance agent: proposes dropping Technology Building → Finance rejects → protected and plan redone → proposes dropping Wanshou Rd → Finance accepts. agent_messages shows propose / reject / propose / accept, each with a reason; negotiation ends within 3 rounds.",
+          "details": [
+            "performatives=['propose', 'reject', 'propose', 'accept'] drops=['demo-techbldg', 'demo-wanshou']"
+          ],
+          "known_gap": null
+        },
+        "negotiation_within_3_rounds": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "2. Negotiation with the Finance agent: proposes dropping Technology Building → Finance rejects → protected and plan redone → proposes dropping Wanshou Rd → Finance accepts. agent_messages shows propose / reject / propose / accept, each with a reason; negotiation ends within 3 rounds.",
+          "details": [
+            "proposals in negotiation record=2 (final-state negotiation_rounds is reset on replan: 0)"
+          ],
+          "known_gap": null
+        },
+        "alternatives_with_cost_and_record": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. The confirm interrupt lists alternatives (e.g. split_days / reschedule / drop) with a total cost for each, plus the negotiation record. The protected listing is never the one dropped. Offline (estimated travel times), split_days is recommended.",
+          "details": [
+            "alternatives=['drop', 'reschedule', 'split_days']"
+          ],
+          "known_gap": null
+        },
+        "protected_listing_never_dropped": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. The confirm interrupt lists alternatives (e.g. split_days / reschedule / drop) with a total cost for each, plus the negotiation record. The protected listing is never the one dropped. Offline (estimated travel times), split_days is recommended.",
+          "details": [
+            "first recommendation dropped/second-day=['demo-gongguan']; (final-state protected is reset on replan: [])"
+          ],
+          "known_gap": null
+        },
+        "offline_recommends_split_days": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "3. The confirm interrupt lists alternatives (e.g. split_days / reschedule / drop) with a total cost for each, plus the negotiation record. The protected listing is never the one dropped. Offline (estimated travel times), split_days is recommended.",
+          "details": [
+            "kind=split_days"
+          ],
+          "known_gap": null
+        },
+        "landlord_reply_parsed_to_1530": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "4. Resume 1: the landlord reply is parsed by rules (no LLM) as appointment 15:30 for Gongguan Station and noted in assumptions; replan_count = 1; pauses at confirm again with an updated recommendation (offline: reschedule Technology Building to 16:10).",
+          "details": [
+            "llm_attempts=0; notes=房東對「公館站獨立套房」的回覆「改三點半可以嗎？」解讀為：約在 15:30。 房東對「公館站獨立套房」的回覆「改三點半可以嗎？」解讀為：約在 15:30。"
+          ],
+          "known_gap": null
+        },
+        "replan_count_1_and_confirm_again": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "4. Resume 1: the landlord reply is parsed by rules (no LLM) as appointment 15:30 for Gongguan Station and noted in assumptions; replan_count = 1; pauses at confirm again with an updated recommendation (offline: reschedule Technology Building to 16:10).",
+          "details": [
+            "replan_count=1 second_interrupt=confirm"
+          ],
+          "known_gap": null
+        },
+        "offline_reschedule_techbldg_1610": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "4. Resume 1: the landlord reply is parsed by rules (no LLM) as appointment 15:30 for Gongguan Station and noted in assumptions; replan_count = 1; pauses at confirm again with an updated recommendation (offline: reschedule Technology Building to 16:10).",
+          "details": [
+            "rec={\"kind\": \"reschedule\", \"summary\": \"請房東改時間：科技大樓站分租套房 改約 16:10（需房東同意）。\", \"cost\": {\"extra_money_ntd\": 25, \"time_cost_ntd\": 23, \"dropped_cost_ntd\": 0, \"reschedule_cost_ntd\": 81, \"total_ntd\": 129}, \"schedule\": {\"feasible\": true, \"order\": [\"demo-wanshou\", \"demo-gongguan\", \"demo-techbldg\"], \"arrival\": {\"de"
+          ],
+          "known_gap": null
+        },
+        "resume2_done_gongguan_1530": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "5. Resume 2: status = \"done\"; itinerary and .ics match the final recommendation, with Gongguan Station at 15:30.",
+          "details": [
+            "status=done gongguan={'day': 1, 'listing_id': 'demo-gongguan', 'title': '公館站獨立套房', 'start': '15:30', 'end': '15:45'}"
+          ],
+          "known_gap": null
+        },
+        "ics_matches_itinerary": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "5. Resume 2: status = \"done\"; itinerary and .ics match the final recommendation, with Gongguan Station at 15:30.",
+          "details": [
+            "expected DTSTART=['20261226T060000Z', '20261226T073000Z', '20261226T081000Z']"
+          ],
+          "known_gap": null
+        },
+        "unclear_reply_asks_again": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "6. Robustness: an unclear landlord reply (e.g. \"再說吧\") returns a notice and asks again without replanning; a wrong input format (e.g. \"appointment\": \"下午兩點\") returns status = \"invalid_request\" with field-level errors instead of a server error.",
+          "details": [
+            "interrupts=2 notice=看不懂房東對「公館站獨立套房」的回覆「再說吧」，請直接填寫約定的時間，或換個說法再試一次。"
+          ],
+          "known_gap": null
+        },
+        "wrong_format_invalid_request": {
+          "status": "pass",
+          "run_statuses": [
+            "pass"
+          ],
+          "quote": "6. Robustness: an unclear landlord reply (e.g. \"再說吧\") returns a notice and asks again without replanning; a wrong input format (e.g. \"appointment\": \"下午兩點\") returns status = \"invalid_request\" with field-level errors instead of a server error.",
+          "details": [
+            "status=invalid_request errors=['候選物件「demo-wanshou」的 appointment「下午兩點」不是 HH:MM 格式的時間（例如 14:00）']"
+          ],
+          "known_gap": null
+        }
+      },
+      "latency_s": []
+    }
+  }
+}

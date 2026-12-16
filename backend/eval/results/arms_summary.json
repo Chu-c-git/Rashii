@@ -1,0 +1,478 @@
+{
+  "main": {
+    "n_listings": 30,
+    "n_with_results": {
+      "A": 30,
+      "B": 30,
+      "C": 30
+    },
+    "own_usable": {
+      "A": {
+        "n_total": 30,
+        "n_usable": 30,
+        "coverage": 1.0,
+        "mape": 0.23622109222953408,
+        "median_ape": 0.21637426900584794,
+        "interval_hit_rate": 0.26666666666666666,
+        "mean_relative_width": 0.3174479676097323
+      },
+      "B": {
+        "n_total": 30,
+        "n_usable": 30,
+        "coverage": 1.0,
+        "mape": 0.16297742406703422,
+        "median_ape": 0.11711760612676878,
+        "interval_hit_rate": 0.5333333333333333,
+        "mean_relative_width": 0.3118088832268428
+      },
+      "C": {
+        "n_total": 30,
+        "n_usable": 30,
+        "coverage": 1.0,
+        "mape": 0.16220653252318967,
+        "median_ape": 0.119075972099535,
+        "interval_hit_rate": 0.5333333333333333,
+        "mean_relative_width": 0.30766364803887686
+      }
+    },
+    "common_subset": {
+      "n": 30,
+      "arms": {
+        "A": {
+          "n_total": 30,
+          "n_usable": 30,
+          "coverage": 1.0,
+          "mape": 0.23622109222953408,
+          "median_ape": 0.21637426900584794,
+          "interval_hit_rate": 0.26666666666666666,
+          "mean_relative_width": 0.3174479676097323
+        },
+        "B": {
+          "n_total": 30,
+          "n_usable": 30,
+          "coverage": 1.0,
+          "mape": 0.16297742406703422,
+          "median_ape": 0.11711760612676878,
+          "interval_hit_rate": 0.5333333333333333,
+          "mean_relative_width": 0.3118088832268428
+        },
+        "C": {
+          "n_total": 30,
+          "n_usable": 30,
+          "coverage": 1.0,
+          "mape": 0.16220653252318967,
+          "median_ape": 0.119075972099535,
+          "interval_hit_rate": 0.5333333333333333,
+          "mean_relative_width": 0.30766364803887686
+        }
+      }
+    },
+    "paired_bootstrap_mape_diff": {
+      "A_minus_B": {
+        "mean": 0.07324366816249984,
+        "ci95_low": 0.013326285242314051,
+        "ci95_high": 0.12884494588036352,
+        "n": 30
+      },
+      "B_minus_C": {
+        "mean": 0.0007708915438445716,
+        "ci95_low": -0.0003916731945532437,
+        "ci95_high": 0.0027043478260869586,
+        "n": 30
+      }
+    },
+    "per_room_type_small_n": {
+      "分租套房": {
+        "n": 7,
+        "arms": {
+          "A": {
+            "n_total": 7,
+            "n_usable": 7,
+            "coverage": 1.0,
+            "mape": 0.19483994224363735,
+            "median_ape": 0.21052631578947367,
+            "interval_hit_rate": 0.2857142857142857,
+            "mean_relative_width": 0.3228676085818943
+          },
+          "B": {
+            "n_total": 7,
+            "n_usable": 7,
+            "coverage": 1.0,
+            "mape": 0.057332941874205755,
+            "median_ape": 0.0526027397260274,
+            "interval_hit_rate": 0.7142857142857143,
+            "mean_relative_width": 0.24467313842215083
+          },
+          "C": {
+            "n_total": 7,
+            "n_usable": 7,
+            "coverage": 1.0,
+            "mape": 0.057332941874205755,
+            "median_ape": 0.0526027397260274,
+            "interval_hit_rate": 0.7142857142857143,
+            "mean_relative_width": 0.24467313842215083
+          }
+        }
+      },
+      "整層住家": {
+        "n": 9,
+        "arms": {
+          "A": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.1954272618422991,
+            "median_ape": 0.18512482406104155,
+            "interval_hit_rate": 0.3333333333333333,
+            "mean_relative_width": 0.3086203611203611
+          },
+          "B": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.14084032552288994,
+            "median_ape": 0.16117603360096003,
+            "interval_hit_rate": 0.6666666666666666,
+            "mean_relative_width": 0.34489256358853265
+          },
+          "C": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.14127551796128246,
+            "median_ape": 0.16117603360096003,
+            "interval_hit_rate": 0.6666666666666666,
+            "mean_relative_width": 0.3447112784793327
+          }
+        }
+      },
+      "獨立套房": {
+        "n": 9,
+        "arms": {
+          "A": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.28759973450202625,
+            "median_ape": 0.30851063829787234,
+            "interval_hit_rate": 0.2222222222222222,
+            "mean_relative_width": 0.2975376475376475
+          },
+          "B": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.1967365776872863,
+            "median_ape": 0.17478260869565218,
+            "interval_hit_rate": 0.4444444444444444,
+            "mean_relative_width": 0.32956094344901393
+          },
+          "C": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.1937317467694119,
+            "median_ape": 0.1477391304347826,
+            "interval_hit_rate": 0.4444444444444444,
+            "mean_relative_width": 0.31592477793166096
+          }
+        }
+      },
+      "雅房": {
+        "n": 5,
+        "arms": {
+          "A": {
+            "n_total": 5,
+            "n_usable": 5,
+            "coverage": 1.0,
+            "mape": 0.27510204081632655,
+            "median_ape": 0.25,
+            "interval_hit_rate": 0.2,
+            "mean_relative_width": 0.3615887380593263
+          },
+          "B": {
+            "n_total": 5,
+            "n_usable": 5,
+            "coverage": 1.0,
+            "mape": 0.28996,
+            "median_ape": 0.2,
+            "interval_hit_rate": 0.2,
+            "mean_relative_width": 0.3142945929024617
+          },
+          "C": {
+            "n_total": 5,
+            "n_usable": 5,
+            "coverage": 1.0,
+            "mape": 0.28996,
+            "median_ape": 0.2,
+            "interval_hit_rate": 0.2,
+            "mean_relative_width": 0.3142945929024617
+          }
+        }
+      }
+    },
+    "critic_effect_vs_b": {
+      "n_sent_back": 4,
+      "smaller": 1,
+      "unchanged": 2,
+      "larger": 1,
+      "not_comparable": 0
+    },
+    "errors": {
+      "A": [],
+      "B": [],
+      "C": []
+    },
+    "latency_s_mean": {
+      "A": 4.912000000000001,
+      "B": 9.816666666666666,
+      "C": 9.920666666666667
+    }
+  },
+  "gemini_calls_by_label": {
+    "baseline": 43,
+    "spatial": 30,
+    "ping": 2,
+    "SC-02-unclear": 1,
+    "S-01": 7,
+    "S-02": 10,
+    "E-01": 3,
+    "E-02": 3,
+    "E-03": 6,
+    "E-05": 6,
+    "E-04": 3
+  },
+  "sensitivity_excluding": {
+    "ids": [
+      "R22482700"
+    ],
+    "n_listings": 29,
+    "n_with_results": {
+      "A": 29,
+      "B": 29,
+      "C": 29
+    },
+    "own_usable": {
+      "A": {
+        "n_total": 29,
+        "n_usable": 29,
+        "coverage": 1.0,
+        "mape": 0.23287239426043754,
+        "median_ape": 0.21052631578947367,
+        "interval_hit_rate": 0.27586206896551724,
+        "mean_relative_width": 0.3185422325026787
+      },
+      "B": {
+        "n_total": 29,
+        "n_usable": 29,
+        "coverage": 1.0,
+        "mape": 0.15775989681811423,
+        "median_ape": 0.11273521225353755,
+        "interval_hit_rate": 0.5517241379310345,
+        "mean_relative_width": 0.3109817032881382
+      },
+      "C": {
+        "n_total": 29,
+        "n_usable": 29,
+        "coverage": 1.0,
+        "mape": 0.15696242280724051,
+        "median_ape": 0.11665194419906999,
+        "interval_hit_rate": 0.5517241379310345,
+        "mean_relative_width": 0.3066935289557597
+      }
+    },
+    "common_subset": {
+      "n": 29,
+      "arms": {
+        "A": {
+          "n_total": 29,
+          "n_usable": 29,
+          "coverage": 1.0,
+          "mape": 0.23287239426043754,
+          "median_ape": 0.21052631578947367,
+          "interval_hit_rate": 0.27586206896551724,
+          "mean_relative_width": 0.3185422325026787
+        },
+        "B": {
+          "n_total": 29,
+          "n_usable": 29,
+          "coverage": 1.0,
+          "mape": 0.15775989681811423,
+          "median_ape": 0.11273521225353755,
+          "interval_hit_rate": 0.5517241379310345,
+          "mean_relative_width": 0.3109817032881382
+        },
+        "C": {
+          "n_total": 29,
+          "n_usable": 29,
+          "coverage": 1.0,
+          "mape": 0.15696242280724051,
+          "median_ape": 0.11665194419906999,
+          "interval_hit_rate": 0.5517241379310345,
+          "mean_relative_width": 0.3066935289557597
+        }
+      }
+    },
+    "paired_bootstrap_mape_diff": {
+      "A_minus_B": {
+        "mean": 0.07511249744232332,
+        "ci95_low": 0.014420010305091298,
+        "ci95_high": 0.13343593369080112,
+        "n": 29
+      },
+      "B_minus_C": {
+        "mean": 0.0007974740108736948,
+        "ci95_low": -0.0004051791667792176,
+        "ci95_high": 0.002797601199400302,
+        "n": 29
+      }
+    },
+    "per_room_type_small_n": {
+      "分租套房": {
+        "n": 7,
+        "arms": {
+          "A": {
+            "n_total": 7,
+            "n_usable": 7,
+            "coverage": 1.0,
+            "mape": 0.19483994224363735,
+            "median_ape": 0.21052631578947367,
+            "interval_hit_rate": 0.2857142857142857,
+            "mean_relative_width": 0.3228676085818943
+          },
+          "B": {
+            "n_total": 7,
+            "n_usable": 7,
+            "coverage": 1.0,
+            "mape": 0.057332941874205755,
+            "median_ape": 0.0526027397260274,
+            "interval_hit_rate": 0.7142857142857143,
+            "mean_relative_width": 0.24467313842215083
+          },
+          "C": {
+            "n_total": 7,
+            "n_usable": 7,
+            "coverage": 1.0,
+            "mape": 0.057332941874205755,
+            "median_ape": 0.0526027397260274,
+            "interval_hit_rate": 0.7142857142857143,
+            "mean_relative_width": 0.24467313842215083
+          }
+        }
+      },
+      "整層住家": {
+        "n": 9,
+        "arms": {
+          "A": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.1954272618422991,
+            "median_ape": 0.18512482406104155,
+            "interval_hit_rate": 0.3333333333333333,
+            "mean_relative_width": 0.3086203611203611
+          },
+          "B": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.14084032552288994,
+            "median_ape": 0.16117603360096003,
+            "interval_hit_rate": 0.6666666666666666,
+            "mean_relative_width": 0.34489256358853265
+          },
+          "C": {
+            "n_total": 9,
+            "n_usable": 9,
+            "coverage": 1.0,
+            "mape": 0.14127551796128246,
+            "median_ape": 0.16117603360096003,
+            "interval_hit_rate": 0.6666666666666666,
+            "mean_relative_width": 0.3447112784793327
+          }
+        }
+      },
+      "獨立套房": {
+        "n": 8,
+        "arms": {
+          "A": {
+            "n_total": 8,
+            "n_usable": 8,
+            "coverage": 1.0,
+            "mape": 0.2818830346481128,
+            "median_ape": 0.30425531914893617,
+            "interval_hit_rate": 0.25,
+            "mean_relative_width": 0.29901556776556776
+          },
+          "B": {
+            "n_total": 8,
+            "n_usable": 8,
+            "coverage": 1.0,
+            "mape": 0.1820429356124828,
+            "median_ape": 0.12492255434782609,
+            "interval_hit_rate": 0.5,
+            "mean_relative_width": 0.3287814236989812
+          },
+          "C": {
+            "n_total": 8,
+            "n_usable": 8,
+            "coverage": 1.0,
+            "mape": 0.17866250082987412,
+            "median_ape": 0.1114008152173913,
+            "interval_hit_rate": 0.5,
+            "mean_relative_width": 0.31344073749195916
+          }
+        }
+      },
+      "雅房": {
+        "n": 5,
+        "arms": {
+          "A": {
+            "n_total": 5,
+            "n_usable": 5,
+            "coverage": 1.0,
+            "mape": 0.27510204081632655,
+            "median_ape": 0.25,
+            "interval_hit_rate": 0.2,
+            "mean_relative_width": 0.3615887380593263
+          },
+          "B": {
+            "n_total": 5,
+            "n_usable": 5,
+            "coverage": 1.0,
+            "mape": 0.28996,
+            "median_ape": 0.2,
+            "interval_hit_rate": 0.2,
+            "mean_relative_width": 0.3142945929024617
+          },
+          "C": {
+            "n_total": 5,
+            "n_usable": 5,
+            "coverage": 1.0,
+            "mape": 0.28996,
+            "median_ape": 0.2,
+            "interval_hit_rate": 0.2,
+            "mean_relative_width": 0.3142945929024617
+          }
+        }
+      }
+    },
+    "critic_effect_vs_b": {
+      "n_sent_back": 4,
+      "smaller": 1,
+      "unchanged": 2,
+      "larger": 1,
+      "not_comparable": 0
+    },
+    "errors": {
+      "A": [],
+      "B": [],
+      "C": []
+    },
+    "latency_s_mean": {
+      "A": 4.912000000000001,
+      "B": 9.816666666666666,
+      "C": 9.920666666666667
+    }
+  }
+}
