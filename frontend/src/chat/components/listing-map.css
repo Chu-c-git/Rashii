@@ -309,3 +309,39 @@
   vertical-align: middle;
   border-top: 2px dashed #6b746d;
 }
+.lm-trip-title {
+  font-weight: 600;
+  color: #26302d;
+}
+.lm-trip-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.lm-sw {
+  display: inline-block;
+  width: 18px;
+  margin-right: 4px;
+  vertical-align: middle;
+  border-top: 4px solid #2563eb;
+}
+.lm-sw.dotted {
+  border-top: 3px dotted #2563eb;
+}
+/* 大眾運輸路線名稱：在站點編號之下，不擋住底下的操作 */
+.lm-seg {
+  max-width: 76px;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 2px solid #2563eb;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  color: #26302d;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}

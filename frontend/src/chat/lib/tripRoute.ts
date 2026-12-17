@@ -53,28 +53,30 @@ export function readStops(v: unknown): TripStop[] {
   return v.map(readStop).filter((s): s is TripStop => s !== null);
 }
 
-/** 後端在 schedule_result.status === "done" 且有排出站點時才回傳行程，否則 null */
-export function readTripPlan(scheduleResult: unknown): TripPlan | null {
-  if (!isObj(scheduleResult) || scheduleResult.status !== "done") return null;
-  const stops = readStops(scheduleResult.itinerary);
+/** 站點加上出發地、日期、交通方式（缺的欄位用預設值）；沒有站點就是 null */
+function buildPlan(src: Record<string, unknown>, stopsRaw: unknown): TripPlan | null {
+  const stops = readStops(stopsRaw);
   if (stops.length === 0) return null;
-  const start = isObj(scheduleResult.start) ? scheduleResult.start : {};
-  const date = typeof scheduleResult.date === "string" && YMD.test(scheduleResult.date);
+  const start = isObj(src.start) ? src.start : {};
+  const date = typeof src.date === "string" && YMD.test(src.date) ? src.date : null;
   return {
     stops,
     start: { address: str(start.address), location: readLatLng(start.location) },
-    date: date ? (scheduleResult.date as string) : null,
-    mode: MODES.find((m) => m === scheduleResult.mode) ?? "transit",
+    date,
+    mode: MODES.find((m) => m === src.mode) ?? "transit",
   };
 }
 
-/** 待確認的 confirm payload 裡的推薦路線（還沒有出發地與日期資訊） */
+/** 後端在 schedule_result.status === "done" 且有排出站點時才回傳行程，否則 null */
+export function readTripPlan(scheduleResult: unknown): TripPlan | null {
+  if (!isObj(scheduleResult) || scheduleResult.status !== "done") return null;
+  return buildPlan(scheduleResult, scheduleResult.itinerary);
+}
+
+/** 待確認的 confirm payload 裡的推薦路線；出發地、日期、交通方式舊後端沒有，缺的用預設值 */
 export function readConfirmRoute(payload: InterruptPayload | null): TripPlan | null {
   if (!payload || payload.type !== "confirm") return null;
-  const stops = readStops(payload.route);
-  return stops.length
-    ? { stops, start: { address: null, location: null }, date: null, mode: "transit" }
-    : null;
+  return buildPlan(payload, payload.route);
 }
 
 /** 行程內容的指紋：內容一樣就視為同一趟，讓地圖與卡片不重複處理 */
@@ -83,6 +85,7 @@ export function planKey(plan: TripPlan | null): string | null {
   const s = plan.start.location;
   return [
     plan.date ?? "",
+    plan.mode,
     s ? `${s.lat},${s.lng}` : "",
     plan.stops.map((p) => `${p.day}:${p.listingId}@${p.start}-${p.end}`).join("|"),
   ].join("#");

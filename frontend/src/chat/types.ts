@@ -84,6 +84,10 @@ export type InterruptPayload =
       recommendation: unknown;
       /** 推薦方案的逐站行程（含座標）；舊後端沒有 */
       route?: unknown;
+      /** 出發地、看房日期、交通方式（與 schedule_result 同格式）；舊後端沒有 */
+      start?: unknown;
+      date?: unknown;
+      mode?: unknown;
       alternatives: { kind: string; summary: string; total_ntd: number }[];
       landlord_drafts: unknown[];
       assumptions: unknown[];

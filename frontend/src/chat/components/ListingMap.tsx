@@ -32,8 +32,10 @@ import {
   type RoomFilter,
 } from "../lib/groupByHex";
 import type { MapTarget } from "../lib/mapTarget";
+import { pathPoints } from "../lib/tripPaths";
 import { planKey, planPoints } from "../lib/tripRoute";
 import type { LatLng, TripPlan, TripStop } from "../types";
+import { useTripPaths } from "../useTripPaths";
 import TripOverlay from "./TripOverlay";
 import "./listing-map.css";
 
@@ -188,6 +190,7 @@ export interface ListingMapProps {
 }
 
 const NO_OP = () => {};
+const MODE_LABEL = { transit: "大眾運輸", driving: "開車", walking: "步行", bicycling: "騎車" };
 const FIT_PADDING = { top: 70, bottom: 60, left: 50, right: 50 };
 
 function ListingMap({
@@ -265,12 +268,25 @@ function ListingMap({
 
   // 有路線：視角框住所有點（換一趟行程才重新框，使用者自己拖動後不再搶回）
   const tripId = planKey(trip);
+  const paths = useTripPaths(trip);
+  const routed = useMemo(() => paths.legs.filter((l) => l.route !== null).length, [paths]);
+  const pathPts = useMemo(
+    () => pathPoints(paths.legs.flatMap((l) => (l.route ? [l.route] : []))),
+    [paths],
+  );
+  const pathPtsRef = useRef<LatLng[]>([]);
+  useEffect(() => {
+    pathPtsRef.current = pathPts;
+  }, [pathPts]);
   const fittedFor = useRef<string | null>(null);
+  // 已把路線範圍納入視角的行程
+  const fittedPaths = useRef<string | null>(null);
   const fitTrip = useCallback(
     (animate: boolean) => {
       const map = mapRef.current;
-      const pts = trip ? planPoints(trip) : [];
+      const pts = trip ? [...planPoints(trip), ...pathPtsRef.current] : [];
       if (!map || pts.length === 0) return;
+      if (pathPtsRef.current.length > 0) fittedPaths.current = tripId;
       map.resize(); // 容器剛顯示時尺寸可能還沒更新
       const lats = pts.map((p) => p.lat);
       const lngs = pts.map((p) => p.lng);
@@ -301,8 +317,17 @@ function ListingMap({
     return () => cancelAnimationFrame(id);
   }, [tripId, fitTrip, mapReady]);
   useEffect(() => {
-    if (!tripId) fittedFor.current = null;
+    if (!tripId) {
+      fittedFor.current = null;
+      fittedPaths.current = null;
+    }
   }, [tripId]);
+  // 路線晚於站點載入：使用者還沒動過地圖才再框一次，把路線也框進來
+  useEffect(() => {
+    if (!tripId || pathPts.length === 0 || fittedPaths.current === tripId) return;
+    if (fittedFor.current !== tripId || away) return;
+    fitTrip(true);
+  }, [tripId, pathPts, away, fitTrip]);
 
   // 點了某一站：飛到那一站（路線視角下也維持縮放不要太近）
   const historyKey = historyAt ? `${historyAt.lat},${historyAt.lng}` : null;
@@ -458,6 +483,7 @@ function ListingMap({
           {trip && (
             <TripOverlay
               plan={trip}
+              paths={paths}
               highlightKey={highlightKey}
               focusedKey={focusedKey}
               onStopClick={onStopClick}
@@ -503,8 +529,33 @@ function ListingMap({
 
         {trip && (
           <div className="lm-trip-legend" aria-label="行程圖例">
-            <span className="lm-trip-dash" aria-hidden="true" />
-            連線僅表示順序，不是實際路線
+            {paths.status === "loading" && <div>路線載入中…</div>}
+            {paths.status !== "loading" && routed > 0 && (
+              <>
+                <div className="lm-trip-title">路線：Google 地圖建議</div>
+                <div className="lm-trip-keys">
+                  {trip.mode === "walking" ? null : (
+                    <span>
+                      <i className="lm-sw solid" aria-hidden="true" />
+                      {MODE_LABEL[trip.mode]}
+                    </span>
+                  )}
+                  {(trip.mode === "transit" || trip.mode === "walking") && (
+                    <span>
+                      <i className="lm-sw dotted" aria-hidden="true" />
+                      步行
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+            {paths.status !== "loading" && routed < paths.legs.length && (
+              <div>
+                <span className="lm-trip-dash" aria-hidden="true" />
+                虛線為直線示意，不是實際路線
+              </div>
+            )}
+            {paths.status === "idle" && <div>連線僅表示順序</div>}
             {historyAt === null && <div>點編號可看那一站附近的歷史房源</div>}
           </div>
         )}
