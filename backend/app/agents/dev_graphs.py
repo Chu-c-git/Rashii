@@ -6,17 +6,37 @@
 """
 
 from collections.abc import Callable
+from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.critic.node import critic_node
 from app.agents.dispatcher.node import dispatcher_node
-from app.agents.finance.graph import finance_graph  # 財務精算有自己的 State schema
+from app.agents.finance.graph import finance_graph as _finance_graph
+from app.agents.finance.node import finance_node
 from app.agents.market.graph import market_graph  # 市場分析本身已是 8 節點子圖
 from app.agents.reporter.node import reporter_node
 from app.agents.scheduler.graph import scheduler_graph  # 行程管家本身已是完整的圖
 from app.agents.spatial.node import spatial_node
 from app.agents.state import RentState, SupervisorState
+
+
+class FinanceDevState(TypedDict, total=False):
+    listings: list[dict[str, Any]]
+    tenant: dict[str, Any]
+    assumptions: dict[str, Any]
+    listing: Any
+    user_profile: dict[str, Any]
+    location: Any
+    finance_results: list[dict[str, Any]]
+    monthly_cost: dict[str, Any] | None
+    ranking: list[dict[str, Any]]
+    finance_ranking: list[dict[str, Any]]
+    finance_unranked: list[dict[str, Any]]
+    finance_questions_for_landlord: list[dict[str, Any]]
+    finance_questions_for_tenant: list[dict[str, Any]]
+    finance_sensitivity: dict[str, Any]
+    finance_notes: list[str]
 
 
 def single_node_graph(name: str, node: Callable, state_schema=RentState):
@@ -31,6 +51,7 @@ def single_node_graph(name: str, node: Callable, state_schema=RentState):
 dispatcher_graph = single_node_graph("dispatcher", dispatcher_node, SupervisorState)
 spatial_graph = single_node_graph("spatial", spatial_node)
 critic_graph = single_node_graph("critic", critic_node)
+finance_graph = _finance_graph or single_node_graph("finance", finance_node, FinanceDevState)
 reporter_graph = single_node_graph("report", reporter_node, SupervisorState)
 
 __all__ = [

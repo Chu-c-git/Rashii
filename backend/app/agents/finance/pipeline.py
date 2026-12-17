@@ -671,6 +671,7 @@ def run_finance(
     output = {
         "finance_results": [asdict(r) for r in results],
         "monthly_cost": monthly_cost,
+        "ranking": ranking,
         "finance_ranking": ranking,
         "finance_unranked": unranked,
         "finance_questions_for_landlord": landlord_questions,
