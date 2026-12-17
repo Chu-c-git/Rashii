@@ -32,7 +32,7 @@ from app.tools.maps import GoogleMapsClient, MapsError, get_maps_client
 def _value(data: object, *names: str, default=None):
     """從 dict 或 Pydantic 物件讀取欄位，供單筆 listing 轉接使用。"""
     for name in names:
-        if isinstance(data, dict) and name in data:
+        if isinstance(data, dict) and name in data and data[name] is not None:
             return data[name]
         if not isinstance(data, dict) and hasattr(data, name):
             value = getattr(data, name)
@@ -86,6 +86,7 @@ def _normalize_single_listing(state: dict) -> dict:
                 "source",
                 "source_id",
                 "rent_ntd",
+                "rent_monthly",
                 "address",
                 "area_ping",
                 "floor",
@@ -93,6 +94,9 @@ def _normalize_single_listing(state: dict) -> dict:
                 "room_type",
                 "included_fees",
                 "service_fee",
+                "mgmt_fee_monthly",
+                "lat",
+                "lng",
             )
             if _value(listing, name) is not None
         }

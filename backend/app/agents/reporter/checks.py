@@ -78,7 +78,6 @@ def check_estimate(
     if confidence < LOW_CONFIDENCE:
         reasons.append(f"估價信心 {confidence:.2f} 低於 {LOW_CONFIDENCE}")
     if critic_verdict == "escalate":
-        # Critic 可能在達上限前就停止（例如重估沒有改善），所以不看退回次數
         reasons.append(f"決策審查未放行（已退回 {revision_count} 次），需由使用者判斷")
     elif critic_verdict != "approve" and revision_count >= max_revisions:
         reasons.append(f"決策審查退回 {revision_count} 次仍未放行")
@@ -97,7 +96,7 @@ def check_dropped_cheapest(
     """行程剔除的物件是否其實最划算。
 
     agent_messages：行程管家的協商紀錄。
-    finance_ranking：[{listing_id, total_ntd, ...}]（FinanceResult.finance_ranking，成本由低到高）。
+    finance_ranking：[{listing_id, total_ntd, ...}]（成本由低到高）。
     """
     name = "行程剔除的物件是否最划算"
     dropped = [
@@ -160,7 +159,6 @@ def _commute_minutes(finance_result: dict) -> int | None:
     return minutes if isinstance(minutes, int) and not isinstance(minutes, bool) else None
 
 
-# 總額必要項目（total_cost.missing_info，前綴 cost.）→ 中文名稱
 COST_ITEM_NAMES = {
     "rent_monthly": "租金",
     "mgmt_fee_monthly": "管理費",
@@ -177,10 +175,7 @@ def _first_finance_result(finance_result: dict) -> dict:
 
 
 def _cost_blockers(finance_result: dict) -> list[str] | None:
-    """擋住總額的項目（total_cost 的名稱）；沒有 missing_info 欄位（舊版替身）回傳 None。
-
-    subsidy.／commute. 等前綴的缺漏不擋總額（補貼未知視為 0），不列入。
-    """
+    """擋住總額的項目（total_cost 的名稱）；沒有 missing_info 欄位（舊版替身）回傳 None。"""
     missing = _first_finance_result(finance_result).get("missing_info")
     if not isinstance(missing, list):
         return None
@@ -216,7 +211,6 @@ def check_finance(finance_result: dict | None, user_profile: dict | None) -> Che
     name = "每月真實成本"
     monthly = (finance_result or {}).get("monthly_cost")
     if not monthly or not isinstance(monthly, dict):
-        # 沒有任何成本資料：問補充資料也沒有用，只列入待確認
         note = "財務精算沒有產出結果" if finance_result is None else "財務精算結果是空的"
         return {"check": name, "passed": False, "note": note, "pending": "每月真實成本尚未試算"}
     if monthly.get("net_total_ntd") is not None:
@@ -227,14 +221,14 @@ def check_finance(finance_result: dict | None, user_profile: dict | None) -> Che
     if pending:
         result["pending"] = pending
     if gap:
-        result["gap"] = gap  # 沒回答的缺口會由節點列入待確認，這裡不再重複寫 pending
+        result["gap"] = gap
     return result
 
 
 def check_commute(finance_result: dict | None, user_profile: dict | None) -> CheckResult | None:
     """通勤時間是否因缺通勤地點而空白；沒有成本資料時不問（回傳 None）。
 
-    通勤只算時間（不折算成本），所以不看 monthly_cost.commute_ntd，改看 commute_one_way_minutes。
+    通勤只算時間（不折算成本），所以看 commute_one_way_minutes。
     """
     name = "通勤時間"
     monthly = (finance_result or {}).get("monthly_cost")
