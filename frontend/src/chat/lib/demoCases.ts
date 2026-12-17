@@ -3,8 +3,8 @@ import room2 from "../../assets/demo/room-2.jpg";
 import room3 from "../../assets/demo/room-3.jpg";
 import { compressImage } from "./image";
 
-/** 範例三間看房用的 591 物件編號；之後換成實際要示範的物件只改這裡 */
-export const SCHEDULE_DEMO_IDS = ["22080865", "21055941", "22413225"];
+/** 範例三間看房用的 591 物件編號；物件下架就抓不到，展示前要先確認還在（2026-12-17 確認過） */
+export const SCHEDULE_DEMO_IDS = ["22445765", "22411387", "22446941"];
 
 export interface DemoCase {
   id: string;
@@ -31,7 +31,7 @@ export const DEMO_CASES: DemoCase[] = [
     id: "url",
     title: "591 網址評估",
     hint: "貼上一個 591 網址，看租金合不合理",
-    text: "幫我看這間租金合不合理 https://rent.591.com.tw/22413225",
+    text: "幫我看這間租金合不合理 https://rent.591.com.tw/22411387",
   },
   {
     id: "schedule",
