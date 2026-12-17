@@ -737,6 +737,7 @@ def confirm_node(state: SchedulerState) -> dict:
       {"cancel": True}
     """
     plan = state["plan"]
+    constraints = state.get("constraints") or {}
     decision = interrupt(
         {
             "type": "confirm",
@@ -754,6 +755,13 @@ def confirm_node(state: SchedulerState) -> dict:
             "landlord_drafts": state.get("landlord_drafts", []),
             "assumptions": state.get("assumptions", []),
             "agent_messages": state.get("agent_messages", []),
+            # 地圖畫路線要用：出發點、日期與交通方式（形狀與聊天的 schedule_result 相同）
+            "start": {
+                "address": constraints.get("start_address"),
+                "location": constraints.get("start_location"),
+            },
+            "date": constraints.get("date"),
+            "mode": constraints.get("mode") or "transit",
         }
     )
     if decision.get("cancel"):

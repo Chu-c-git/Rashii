@@ -323,6 +323,8 @@ def test_full_run_need_info_then_confirm_then_done_with_coordinates():
 
     confirm = second["__interrupt__"][0].value
     assert confirm["type"] == "confirm"
+    assert confirm["start"] == {"address": "政大", "location": list(PLACES["政大"])}
+    assert confirm["date"] == FUTURE_DAY and confirm["mode"] == "transit"
     route = confirm["route"]
     assert [r["listing_id"] for r in route] and set(route[0]) == {
         "day",

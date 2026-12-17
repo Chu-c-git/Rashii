@@ -7,6 +7,8 @@
 
 import asyncio
 import math
+import threading
+from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -120,6 +122,126 @@ def _usable_departure(departure_time: str | None, mode: TravelMode) -> str | Non
     return departure_time if when > datetime.now(UTC) else None
 
 
+# ---------- 路線幾何（給地圖畫線） ----------
+
+DIRECTIONS_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
+DIRECTIONS_FIELD_MASK = ",".join(
+    [
+        "routes.duration",
+        "routes.distanceMeters",
+        "routes.polyline.encodedPolyline",
+        "routes.legs.steps.travelMode",
+        "routes.legs.steps.polyline.encodedPolyline",
+        "routes.legs.steps.transitDetails.transitLine.name",
+        "routes.legs.steps.transitDetails.transitLine.nameShort",
+        "routes.legs.steps.transitDetails.transitLine.color",
+        "routes.legs.steps.transitDetails.transitLine.vehicle.type",
+        "routes.legs.steps.transitDetails.stopDetails.departureStop.name",
+        "routes.legs.steps.transitDetails.stopDetails.arrivalStop.name",
+    ]
+)
+SEGMENT_KIND: dict[TravelMode, str] = {
+    "transit": "transit",
+    "driving": "drive",
+    "walking": "walk",
+    "bicycling": "bicycle",
+}
+GEOMETRY_CACHE_MAX_ENTRIES = 256  # 路線幾何快取上限（筆）
+
+
+def decode_polyline(encoded: str) -> list[LatLng]:
+    """解碼 Google encoded polyline（精度 1e-5）→ [(緯度, 經度), ...]。"""
+    points: list[LatLng] = []
+    index = lat = lng = 0
+    while index < len(encoded):
+        deltas = []
+        for _ in range(2):  # 先緯度、再經度的差值
+            shift = result = 0
+            while True:
+                byte = ord(encoded[index]) - 63
+                index += 1
+                result |= (byte & 0x1F) << shift
+                shift += 5
+                if byte < 0x20:
+                    break
+            deltas.append(~(result >> 1) if result & 1 else result >> 1)
+        lat += deltas[0]
+        lng += deltas[1]
+        points.append((lat / 1e5, lng / 1e5))
+    return points
+
+
+def _path(polyline: dict | None) -> list[list[float]]:
+    encoded = (polyline or {}).get("encodedPolyline")
+    return [[la, ln] for la, ln in decode_polyline(encoded)] if encoded else []
+
+
+def _segment(kind: str, path: list[list[float]], **extra) -> dict:
+    return {
+        "kind": kind,
+        "path": path,
+        "label": extra.get("label"),
+        "vehicle": extra.get("vehicle"),
+        "color": extra.get("color"),
+        "from_stop": extra.get("from_stop"),
+        "to_stop": extra.get("to_stop"),
+    }
+
+
+def _transit_segment(step: dict) -> dict:
+    details = step.get("transitDetails") or {}
+    line = details.get("transitLine") or {}
+    stops = details.get("stopDetails") or {}
+    color = line.get("color")
+    return _segment(
+        "transit",
+        _path(step.get("polyline")),
+        label=line.get("nameShort") or line.get("name"),
+        vehicle=(line.get("vehicle") or {}).get("type"),
+        color=color.lower() if isinstance(color, str) else None,
+        from_stop=(stops.get("departureStop") or {}).get("name"),
+        to_stop=(stops.get("arrivalStop") or {}).get("name"),
+    )
+
+
+def parse_route_geometry(data: dict, mode: TravelMode) -> dict | None:
+    """computeRoutes 的回傳 → {minutes, distance_m, segments}；沒有路線回傳 None。
+
+    大眾運輸依步驟切段（連續的步行合併成一段）；其他交通方式用整條路線的線形當單一段。
+    """
+    routes = data.get("routes") or []
+    if not routes or "duration" not in routes[0]:
+        return None
+    route = routes[0]
+    segments: list[dict] = []
+    if mode == "transit":
+        for leg in route.get("legs") or []:
+            for step in leg.get("steps") or []:
+                if step.get("travelMode") == "TRANSIT":
+                    segments.append(_transit_segment(step))
+                    continue
+                path = _path(step.get("polyline"))
+                if not path:
+                    continue
+                if segments and segments[-1]["kind"] == "walk":
+                    segments[-1]["path"].extend(path)
+                else:
+                    segments.append(_segment("walk", path))
+    if not segments:
+        path = _path(route.get("polyline"))
+        if path:
+            segments.append(_segment(SEGMENT_KIND[mode], path))
+    return {
+        "minutes": duration_to_minutes(route["duration"]),
+        "distance_m": int(route.get("distanceMeters", 0)),
+        "segments": segments,
+    }
+
+
+def _location(p: LatLng) -> dict:
+    return {"location": {"latLng": {"latitude": p[0], "longitude": p[1]}}}
+
+
 class GoogleMapsClient:
     """Google Routes API 與 Geocoding API 的精簡客戶端（附記憶體快取）。"""
 
@@ -128,6 +250,8 @@ class GoogleMapsClient:
         self.http = http or httpx.Client(timeout=GOOGLE_TIMEOUT_S)
         self._minutes: dict[tuple, int | None] = {}
         self._geocodes: dict[str, LatLng | None] = {}
+        self._geometries: OrderedDict[tuple, dict | None] = OrderedDict()
+        self._geometry_lock = threading.Lock()
 
     def route_matrix(
         self,
@@ -186,6 +310,53 @@ class GoogleMapsClient:
         if resp.is_error:
             raise MapsError(f"Routes API 回傳 {resp.status_code}：{resp.text[:300]}")
         return resp.json()
+
+    def route_geometry(
+        self,
+        origin: LatLng,
+        destination: LatLng,
+        mode: TravelMode = "transit",
+        departure_time: str | None = None,
+        arrival_time: str | None = None,
+    ) -> dict | None:
+        """單段路線的幾何；Google 查不到路線回傳 None，連線／金鑰問題丟 MapsError。
+
+        大眾運輸可給 arrival_time 或 departure_time（二選一）；其他交通方式只能用出發時間。
+        """
+        if departure_time and arrival_time:
+            raise ValueError("departure_time 與 arrival_time 只能擇一")
+        if mode != "transit":
+            arrival_time = None
+        departure = _usable_departure(departure_time, mode)
+        key = (_cache_key(origin), _cache_key(destination), mode, departure, arrival_time)
+        with self._geometry_lock:
+            if key in self._geometries:
+                self._geometries.move_to_end(key)
+                return self._geometries[key]
+        body: dict = {
+            "origin": _location(origin),
+            "destination": _location(destination),
+            "travelMode": ROUTES_TRAVEL_MODE[mode],
+            "languageCode": "zh-TW",
+            "regionCode": "tw",
+        }
+        if arrival_time:
+            body["arrivalTime"] = arrival_time
+        elif departure:
+            body["departureTime"] = departure
+        headers = {"X-Goog-Api-Key": self.api_key, "X-Goog-FieldMask": DIRECTIONS_FIELD_MASK}
+        try:
+            resp = self.http.post(DIRECTIONS_URL, json=body, headers=headers)
+        except httpx.HTTPError as exc:
+            raise MapsError(f"Routes API 連線失敗：{exc}") from exc
+        if resp.is_error:
+            raise MapsError(f"Routes API 回傳 {resp.status_code}：{resp.text[:300]}")
+        result = parse_route_geometry(resp.json(), mode)
+        with self._geometry_lock:
+            self._geometries[key] = result
+            while len(self._geometries) > GEOMETRY_CACHE_MAX_ENTRIES:
+                self._geometries.popitem(last=False)
+        return result
 
     def geocode(self, address: str) -> LatLng | None:
         """地址 → (緯度, 經度)；找不到回傳 None。"""
