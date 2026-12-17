@@ -44,8 +44,9 @@ export default function UserChat({ agentId }: { agentId: string }) {
   const picker = usePhotoPicker(photos, setPhotos);
   const { dragging, bind: dropProps } = useFileDrop((files) => void picker.addFiles(files));
   const [preparing, setPreparing] = useState(false);
+  const lastUserId = [...messages].reverse().find((m) => m.role === "user")?.id ?? null;
   // 地圖目標由總控的分派節點寫進 state.location，串流中就會更新
-  const mapTarget = useMapTarget(agent.state);
+  const mapTarget = useMapTarget(agent.state, lastUserId);
   // 手機版（<=820px）對話與地圖二選一；對話永遠掛載，切到地圖時只是被蓋住
   const [mobileView, setMobileView] = useState<"chat" | "map">("chat");
   const [mapShown, setMapShown] = useState(false);

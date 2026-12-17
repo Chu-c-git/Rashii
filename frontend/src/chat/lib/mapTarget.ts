@@ -29,20 +29,30 @@ export function readMapTarget(state: unknown): MapTarget | null {
   };
 }
 
-/** 內容沒變就回傳同一個物件，讓下游的 memo 不因輸入框打字而重算 */
-export function useMapTarget(state: unknown): MapTarget | null {
-  const prev = useRef<MapTarget | null>(null);
+/**
+ * 目前的地圖目標；內容沒變就回傳同一個物件，讓下游的 memo 不因輸入框打字而重算。
+ * turnId：最後一則使用者訊息的 id。流程暫停等補資料時，外層圖會送出 location 為 null 的 snapshot
+ * （子圖的結果還沒寫回外層），所以同一輪內出現過的目標不因 null 而清掉；換一輪或開新對話才清。
+ */
+export function useMapTarget(state: unknown, turnId: string | null): MapTarget | null {
+  const prev = useRef<{ target: MapTarget | null; turnId: string | null }>({
+    target: null,
+    turnId: null,
+  });
   const next = readMapTarget(state);
-  const p = prev.current;
+  const p = prev.current.target;
+  if (next === null) {
+    if (p !== null && prev.current.turnId !== turnId) prev.current = { target: null, turnId };
+    return prev.current.target;
+  }
   const same =
-    p === next ||
-    (p !== null &&
-      next !== null &&
-      p.lat === next.lat &&
-      p.lng === next.lng &&
-      p.roomType === next.roomType &&
-      p.rentNtd === next.rentNtd &&
-      p.address === next.address);
-  if (!same) prev.current = next;
-  return prev.current;
+    p !== null &&
+    p.lat === next.lat &&
+    p.lng === next.lng &&
+    p.roomType === next.roomType &&
+    p.rentNtd === next.rentNtd &&
+    p.address === next.address;
+  // turnId 記的是目標「首次出現」的那一輪：新一輪開頭 state 還留著舊目標，不可算成這一輪的
+  if (!same) prev.current = { target: next, turnId };
+  return prev.current.target;
 }
