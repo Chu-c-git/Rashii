@@ -1,11 +1,15 @@
 """聊天外殼圖：
 
     chat_input ─┬─ 需要新分析 → rashii（總控主圖當子圖）→ chat_reply
+                ├─ 貼了兩筆以上不同的 591 網址 → schedule_prepare → scheduler → schedule_reply
+                ├─ 只有行程結果（沒有報告）的追問 → chat_followup
                 └─ 追問 → chat_extract ─┬─ 使用者補了資料 → finance → report → chat_reply
                                         ├─ 沒有 → chat_followup（只根據已有的分析結果回答）
                                         └─ 抽取失敗 → 結束（請使用者重傳，資料不變）
 
 需要新分析：還沒有報告、訊息裡有 591 網址、或這次有附照片（前端送 chat_new_photos=True）。
+多筆網址只排行程、不估價；抓 591 的 schedule_prepare 與會 interrupt 的 scheduler 分成兩個節點：
+interrupt 恢復時 LangGraph 會從被中斷節點的開頭重跑，抓取放在前一個節點才不會重複。
 追問時使用者若補了缺的資料（管理費、開價、通勤地點…），chat_extract 抽出後只重跑 finance 與 report。
 interrupt() 由總控主圖內的 Agent 發出，原封不動傳給前端。
 """
@@ -13,6 +17,7 @@ interrupt() 由總控主圖內的 Agent 發出，原封不動傳給前端。
 import json
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import Literal
 
@@ -25,14 +30,19 @@ from app.agents.dispatcher.node import rent_conflict_text
 from app.agents.finance.node import finance_node
 from app.agents.reporter.checks import field_of
 from app.agents.reporter.node import MAX_RERUNS, reporter_node
+from app.agents.scheduler.graph import scheduler_graph
+from app.agents.scheduler.request_check import check_schedule_request
 from app.agents.state import SupervisorState
 from app.agents.supervisor.graph import make_finance_node
 from app.tools.input_parsing import is_negotiable, parse_fee_ntd, parse_rent_ntd
+from app.tools.listing_extractor import parse_591_id
 from app.tools.subsidy import StudentCategory
 
 logger = logging.getLogger(__name__)
 
 URL_PATTERN = re.compile(r"https?://[\w.-]*591\.com\.tw[\w./?=&%#~+-]*")
+MAX_SCHEDULE_LISTINGS = 8  # 一次最多排幾間；超過的網址略過並告知使用者
+MAX_FETCH_WORKERS = 4  # 同時抓 591 頁面的執行緒數
 
 # 每次新分析：清掉上一輪的輸出欄位（messages 與使用者輸入保留）
 # query_log / critic_history 用 operator.add 累積，節點無法清空，不在此列
@@ -69,6 +79,7 @@ FOLLOWUP_CONTEXT_KEYS = (
     "data_conflicts",
     "user_profile",  # 使用者補充的管理費、通勤地點等
     "finance_result",
+    "schedule_request",  # 行程追問要知道使用者貼了哪些物件（含沒排進行程的）
     "schedule_result",
     "report",
     "pending_confirmations",
@@ -82,6 +93,8 @@ FOLLOWUP_PROMPT = """你是 Rashii 租屋評估助理。使用者正在追問「
 - 所有數字（租金、區間、百分比、坪數、距離）只能引用資料裡已有的值，不可自行計算或推估新數字。
 - 資料裡沒有的內容就直接說沒有，不要猜。
 - 使用者若想分析另一間物件，請他貼新的 591 網址或上傳照片。
+- 看房行程（順序、時間、地點、沒排進去的物件）只根據 schedule_result 與 schedule_request 回答。
+- 使用者若想改看房條件（日期、時間、出發地），請他把 591 網址連同新條件重新貼一次。
 - 使用者若想補資料重算，可以直接輸入缺的資訊（管理費、開價、通勤地點…），不必重貼網址。
 - 你不能更新資料或重算。使用者這則訊息若提供了新數值，代表系統沒有套用：
   請直說沒有更新，請他寫清楚項目與金額再傳一次；不可聲稱已更新，也不可自己算出新的總額。
@@ -137,7 +150,11 @@ class ChatExtraction(BaseModel):
 class ChatState(SupervisorState, total=False):
     """聊天外殼圖的 State：在總控 State 之外加上聊天分流用的欄位（不屬於團隊 State 約定）。"""
 
-    chat_mode: Literal["analyze", "followup"]
+    chat_mode: Literal["analyze", "followup", "schedule"]
+    # 最近一次分析是「多筆網址排行程」；之後改走估價時要清掉 schedule_request
+    chat_schedule_turn: bool
+    # 超過上限、沒有納入行程的網址；schedule 輪次由 chat_input 寫入
+    schedule_ignored_urls: list[str]
     chat_new_photos: bool  # 前端這次有附照片時設為 True；chat_input 讀完即清除
     chat_applied: list[str]  # 這一輪依使用者補充重算時套用的項目；chat_input 每輪清空
     chat_extract_failed: bool  # 這一輪抽取失敗；chat_extract 每次都會覆寫
@@ -157,42 +174,85 @@ def last_human_text(messages: list | None) -> str:
     return ""
 
 
+def schedule_links(text: str) -> list[dict]:
+    """訊息裡的 591 租屋網址轉成 [{"id", "url"}]：依物件編號去重（同物件不同網域只算一筆）。"""
+    links: dict[str, str] = {}
+    for url in URL_PATTERN.findall(text):
+        listing_id = parse_591_id(url)
+        if listing_id is not None:
+            links.setdefault(listing_id, url)
+    return [{"id": i, "url": u} for i, u in links.items()]
+
+
+def clear_listing_inputs(state: ChatState) -> dict:
+    """換物件時要清掉的使用者輸入：舊物件的開價、地址、照片、管理費與頂加不能套到新物件。
+
+    這一輪才附的照片（chat_new_photos）與通勤地點等使用者自己的資料保留。
+    """
+    update: dict = {k: None for k in ("asking_rent_ntd", "address") if state.get(k) is not None}
+    if state.get("photos") and not state.get("chat_new_photos"):
+        update["photos"] = []
+    profile = state.get("user_profile")
+    if profile and any(k in profile for k in LISTING_PROFILE_KEYS):
+        update["user_profile"] = {k: v for k, v in profile.items() if k not in LISTING_PROFILE_KEYS}
+    return update
+
+
 def chat_input(state: ChatState) -> dict:
-    """判斷這則訊息要重新分析還是追問；重新分析時取出 591 網址並重置上一輪的輸出。"""
+    """判斷這則訊息要排行程、重新分析還是追問；重新分析時取出 591 網址並重置上一輪的輸出。"""
     text = last_human_text(state.get("messages"))
     match = URL_PATTERN.search(text)
-    if state.get("report") and not match and not state.get("chat_new_photos"):
+    links = schedule_links(text)
+    if len(links) >= 2:  # 兩間以上：只排行程，不估價；單筆網址與照片照舊
+        return {
+            **RESET_FIELDS,
+            # 行程會清掉 report，之後貼單筆網址時就看不出換了物件，所以在這裡先清舊物件的輸入
+            **clear_listing_inputs(state),
+            "chat_mode": "schedule",
+            "chat_schedule_turn": True,
+            "chat_new_photos": False,
+            "chat_applied": [],
+            "user_text": text,
+            "schedule_request": None,
+            "schedule_ignored_urls": [x["url"] for x in links[MAX_SCHEDULE_LISTINGS:]],
+        }
+    has_result = bool(state.get("report") or state.get("schedule_result"))
+    if has_result and not match and not state.get("chat_new_photos"):
         return {"chat_mode": "followup", "chat_new_photos": False, "chat_applied": []}
 
     update: dict = {
         **RESET_FIELDS,
         "chat_mode": "analyze",
+        "chat_schedule_turn": False,
         "chat_new_photos": False,
         "chat_applied": [],
         "user_text": text,
     }
+    # 上一輪是聊天外殼排的行程：它的 schedule_request 不能讓這次估價的 plan_tasks 又跑一次行程管家
+    # （呼叫端自己帶進來的 schedule_request 不是這裡寫的，照舊保留）
+    if state.get("chat_schedule_turn") and state.get("schedule_request") is not None:
+        update["schedule_request"] = None
     if match:
         update["listing_url"] = match.group(0)
         # 同一個對話串會連續分析多間物件：換網址時，上一間的開價、地址、照片不能留給新物件
         # （dispatcher 會讓使用者填的值優先於 591）。這一輪才附的照片（chat_new_photos）保留
+        # 排行程的輪次不寫 listing_url，所以這裡比的是「上一次估價」的網址，不會被行程干擾
         changed = match.group(0) != state.get("listing_url")
         if changed and (state.get("report") or state.get("listing_url")):
-            for key in ("asking_rent_ntd", "address"):
-                if state.get(key) is not None:
-                    update[key] = None
-            if state.get("photos") and not state.get("chat_new_photos"):
-                update["photos"] = []
-            # 舊物件的管理費、頂加不能蓋過新物件的 591 值；通勤地點等使用者自己的資料保留
-            profile = state.get("user_profile")
-            if profile and any(k in profile for k in LISTING_PROFILE_KEYS):
-                update["user_profile"] = {
-                    k: v for k, v in profile.items() if k not in LISTING_PROFILE_KEYS
-                }
+            update.update(clear_listing_inputs(state))
     return update
 
 
 def route_after_input(state: ChatState) -> str:
-    return "chat_extract" if state.get("chat_mode") == "followup" else "rashii"
+    mode = state.get("chat_mode")
+    if mode == "schedule":
+        return "schedule_prepare"
+    if mode != "followup":
+        return "rashii"
+    # 只有行程結果、沒有報告：不能走 chat_extract（它會重跑財務）
+    if state.get("schedule_result") and not state.get("report"):
+        return "chat_followup"
+    return "chat_extract"
 
 
 def route_after_extract(state: ChatState) -> str:
@@ -420,10 +480,182 @@ def make_extract_node(llm=None):
     return chat_extract
 
 
-def build_chat_graph(checkpointer=None, supervisor=None, llm=None, maps=None):
-    """supervisor：總控子圖；llm：抽取與追問用的模型；maps：重算財務時通勤地址轉座標用。
+# ---------- 多筆網址排行程 ----------
 
-    llm、maps 測試可換成替身；None 時用預設。"""
+SCHEDULE_FAILED_TEXT = {
+    "cancelled": "已取消這次看房規劃。想重排的話，再貼一次網址就可以。",
+    "gave_up": "重新規劃超過 3 次仍沒有定案，請你直接決定要看哪幾間，或貼網址並換個條件重排。",
+}
+
+
+def candidate_from_listing(listing_id: str, parsed) -> dict:
+    """591 擷取結果轉成候選物件；抓不到（parsed 為 None）就只留編號，交給行程管家查資料庫。"""
+    candidate: dict = {"listing_id": listing_id}
+    listing = getattr(parsed, "listing", None)
+    if listing is not None:
+        optional = {
+            "address": listing.address,
+            "asking_rent_ntd": listing.rent_ntd,
+            "room_type": listing.room_type,
+        }
+        candidate.update({k: v for k, v in optional.items() if v})
+    return candidate
+
+
+def distinct_titles(candidates: list[dict]) -> None:
+    """替候選物件取名：有地址用地址（同地址的加上物件編號區分），沒有就「591 物件 <id>」。"""
+    counts: dict[str, int] = {}
+    for c in candidates:
+        if c.get("address"):
+            counts[c["address"]] = counts.get(c["address"], 0) + 1
+    for c in candidates:
+        address = c.get("address")
+        if not address:
+            c["title"] = f"591 物件 {c['listing_id']}"
+        elif counts[address] > 1:
+            c["title"] = f"{address}（591 物件 {c['listing_id']}）"
+        else:
+            c["title"] = address
+
+
+def make_schedule_prepare_node(listing_tools=None):
+    """排行程的前置節點：抓每間 591 頁面（同時進行、個別失敗不影響其他間），組出 schedule_request。
+
+    listing_tools：有 fetch_listing(url) 的物件（測試用替身）；None 時依 .env 選 MCP 或本機版。
+    """
+
+    def schedule_prepare(state: ChatState) -> dict:
+        text = last_human_text(state.get("messages"))
+        links = schedule_links(text)[:MAX_SCHEDULE_LISTINGS]
+        tools = listing_tools
+        if tools is None:
+            from app.agents.dispatcher.tool_client import get_listing_tools
+
+            tools = get_listing_tools()
+
+        def fetch(link: dict):
+            try:
+                return tools.fetch_listing(link["url"])
+            except Exception:  # ListingFetchError、NotImplementedError…：這間改由行程管家查資料庫
+                logger.warning("抓取 591 物件 %s 失敗", link["id"], exc_info=True)
+                return None
+
+        with ThreadPoolExecutor(max_workers=MAX_FETCH_WORKERS) as pool:
+            fetched = list(pool.map(fetch, links))
+        candidates = [
+            candidate_from_listing(x["id"], p) for x, p in zip(links, fetched, strict=True)
+        ]
+        distinct_titles(candidates)
+        request: dict = {"candidates": candidates, "constraints": {}}
+        remainder = URL_PATTERN.sub("", text).strip(" \t\r\n,，、;；")
+        if re.search(r"\w", remainder):
+            request["request_text"] = remainder
+        return {"schedule_request": request}
+
+    return schedule_prepare
+
+
+def make_schedule_node(subgraph=None):
+    """行程管家節點：把 schedule_request 交給行程管家，結果整理成 schedule_result。
+
+    寫法同總控圖的 make_scheduler_node，但不加「本物件」候選（這裡沒有估價的物件）。
+    subgraph 預設為 scheduler_graph；interrupt（need_info、confirm）由外層 checkpointer 處理。
+    """
+
+    def scheduler(state: ChatState, config) -> dict:
+        request, errors = check_schedule_request(state.get("schedule_request"))
+        if errors:
+            return {"schedule_result": {"status": "invalid_request", "errors": errors}}
+        result = (subgraph or scheduler_graph).invoke(request, config)
+        constraints = result.get("constraints") or {}
+        schedule_result = {
+            "status": result.get("status"),
+            "recommendation": result.get("recommendation"),
+            "landlord_drafts": result.get("landlord_drafts") or [],
+            "agent_messages": result.get("agent_messages") or [],
+            "itinerary": result.get("itinerary") or [],
+            "assumptions": result.get("assumptions") or [],
+            "start": {
+                "address": constraints.get("start_address"),
+                "location": constraints.get("start_location"),
+            },
+            "date": constraints.get("date"),
+            "mode": constraints.get("mode") or "transit",
+        }
+        if result.get("errors"):
+            schedule_result["errors"] = result["errors"]
+        return {"schedule_result": schedule_result}
+
+    return scheduler
+
+
+def needs_landlord_check(assumption: str) -> bool:
+    """行程管家用「需向房東確認」標記先假設房東任何時間都可以看的物件。"""
+    return "房東" in assumption and "確認" in assumption
+
+
+def schedule_reply(state: ChatState) -> dict:
+    """把行程結果整理成一則繁中 markdown 回覆（不用 LLM）。"""
+    result = state.get("schedule_result") or {}
+    status = result.get("status")
+    titles = {
+        c["listing_id"]: c.get("title") or c["listing_id"]
+        for c in (state.get("schedule_request") or {}).get("candidates") or []
+    }
+    lines: list[str] = []
+    if status == "done" and result.get("itinerary"):
+        itinerary = result["itinerary"]
+        start = result.get("start") or {}
+        location = start.get("location")
+        start_text = start.get("address") or (
+            f"{location[0]:.5f}, {location[1]:.5f}" if location else "未提供"
+        )
+        lines += [
+            "## 看房行程",
+            f"- 日期：{result.get('date') or '尚未指定日期'}",
+            f"- 出發地：{start_text}",
+            "",
+        ]
+        days = sorted({item["day"] for item in itinerary})
+        for day in days:
+            if len(days) > 1:
+                lines += [f"### 第 {day} 天"]
+            stops = [i for i in itinerary if i["day"] == day]
+            lines += [
+                f"{n}. {i['start']}–{i['end']} {i['title']}" for n, i in enumerate(stops, start=1)
+            ]
+            lines.append("")
+        scheduled = {i["listing_id"] for i in itinerary}
+        left_out = [t for lid, t in titles.items() if lid not in scheduled]
+        if left_out:
+            lines += ["以下物件這次沒有排進行程：", *(f"- {t}" for t in left_out), ""]
+        to_check = [a for a in result.get("assumptions") or [] if needs_landlord_check(a)]
+        if to_check:
+            lines += ["### 請向房東確認", *(f"- {a}" for a in to_check), ""]
+        lines.append("想改日期、時間或出發地，請把網址連同新條件重新貼一次；也可以直接追問行程。")
+    elif status == "invalid_request":
+        lines += [
+            "看房需求的格式有誤，所以沒有排行程：",
+            *(f"- {e}" for e in result.get("errors") or []),
+        ]
+    else:
+        lines.append(SCHEDULE_FAILED_TEXT.get(status, "這次沒有產生看房行程。"))
+    if ignored := state.get("schedule_ignored_urls"):
+        lines += [
+            "",
+            f"一次最多排 {MAX_SCHEDULE_LISTINGS} 間，以下 {len(ignored)} 個網址沒有納入：",
+            *(f"- {u}" for u in ignored),
+        ]
+    return {"messages": [AIMessage(content="\n".join(lines).strip())]}
+
+
+def build_chat_graph(
+    checkpointer=None, supervisor=None, llm=None, maps=None, scheduler=None, listing_tools=None
+):
+    """supervisor：總控子圖；llm：抽取與追問用的模型；maps：重算財務時通勤地址轉座標用；
+    scheduler：多筆網址排行程用的行程管家子圖；listing_tools：抓 591 頁面用的工具。
+
+    以上測試可換成替身；None 時用預設。"""
     if supervisor is None:
         from app.agents.supervisor.graph import build_supervisor_graph
 
@@ -437,8 +669,18 @@ def build_chat_graph(checkpointer=None, supervisor=None, llm=None, maps=None):
     builder.add_node("chat_followup", make_followup_node(llm))
     builder.add_node("finance", make_finance_node(partial(finance_node, maps=maps)))
     builder.add_node("report", reporter_node)
+    builder.add_node("schedule_prepare", make_schedule_prepare_node(listing_tools))
+    builder.add_node("scheduler", make_schedule_node(scheduler))
+    builder.add_node("schedule_reply", schedule_reply)
     builder.add_edge(START, "chat_input")
-    builder.add_conditional_edges("chat_input", route_after_input, ["rashii", "chat_extract"])
+    builder.add_conditional_edges(
+        "chat_input",
+        route_after_input,
+        ["rashii", "chat_extract", "chat_followup", "schedule_prepare"],
+    )
+    builder.add_edge("schedule_prepare", "scheduler")
+    builder.add_edge("scheduler", "schedule_reply")
+    builder.add_edge("schedule_reply", END)
     builder.add_conditional_edges(
         "chat_extract", route_after_extract, ["finance", "chat_followup", END]
     )

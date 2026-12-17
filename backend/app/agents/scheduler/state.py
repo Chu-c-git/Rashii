@@ -75,6 +75,10 @@ class SchedulerState(TypedDict, total=False):
     visits: list[dict]  # 給求解器的物件：listing_id, earliest, latest, duration, priority, location
     assumptions: list[str]  # Agent 自行推估並標記的項目
     questions: list[str]  # 需要問使用者的問題
+    # 與 questions 一一對應，都附 "question"：
+    #   {"scope": "constraints", "field": "start_address" | "available_time"}
+    #   {"scope": "candidate", "listing_id", "title", "field": "address" | "window"}
+    missing: list[dict]
     planning_mode: Literal["A", "B"]  # A：還沒約，反推建議時段；B：都已約好，檢查可行性
     defaulted_fields: list[str]  # 行程管家自行套用預設值的條件欄位（不寫進長期記憶）
 
@@ -95,7 +99,8 @@ class SchedulerState(TypedDict, total=False):
     replan_count: int
 
     # --- 最終輸出 ---
-    itinerary: list[dict]  # [{day, listing_id, title, start, end}]
+    # [{day, listing_id, title, address(可為 None), lat, lng, start, end}]；confirm 的 route 同格式
+    itinerary: list[dict]
     ics: str  # 行事曆檔內容（有提供 date 時才產生）
     status: Literal[
         "invalid_request", "need_info", "awaiting_confirmation", "done", "cancelled", "gave_up"

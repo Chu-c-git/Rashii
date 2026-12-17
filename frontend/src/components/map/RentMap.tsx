@@ -1,6 +1,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import Map, { NavigationControl } from "react-map-gl/maplibre";
 import { BASEMAP_STYLE, INITIAL_VIEW } from "./mapConfig";
+import "./setupWorker";
 
 /**
  * TODO(練習 7)：做成 3D 底圖

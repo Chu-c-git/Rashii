@@ -1,0 +1,162 @@
+/* 對話裡的看房行程卡：class 一律 it- 前綴 */
+.it-card {
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  padding: 12px 14px;
+  border: 1px solid #cfe0dd;
+  border-left: 4px solid #355e5c;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 13.5px;
+}
+.it-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  color: #355e5c;
+}
+.it-sub {
+  color: #7c8580;
+  font-size: 12px;
+}
+.it-day + .it-day {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #dfe5df;
+}
+.it-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.it-day-tag {
+  padding: 1px 10px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.it-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #4a5651;
+  font-size: 12.5px;
+}
+.it-date input {
+  padding: 3px 6px;
+  border: 1px solid #d5dad2;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+}
+.it-stops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.it-stop {
+  display: flex;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 8px;
+}
+.it-stop.hl {
+  background: #eef5f3;
+}
+.it-n {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.it-body {
+  min-width: 0;
+  flex: 1;
+}
+.it-time {
+  color: #6b746d;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+.it-title {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #26302d;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.it-title:hover,
+.it-title.on {
+  color: #1f5f5b;
+  text-decoration: underline;
+}
+.it-addr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  color: #7c8580;
+  font-size: 12px;
+}
+.it-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.it-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid #355e5c;
+  border-radius: 999px;
+  background: #fff;
+  color: #355e5c;
+  font-size: 12.5px;
+  text-decoration: none;
+}
+a.it-link:hover {
+  background: #355e5c;
+  color: #fff;
+}
+.it-link.disabled {
+  border-color: #d5dad2;
+  color: #9aa39c;
+  cursor: not-allowed;
+}
+.it-hint {
+  margin-left: 4px;
+  color: #a4501f;
+  font-size: 11.5px;
+}
+.it-foot {
+  margin-top: 8px;
+  color: #9aa39c;
+  font-size: 11.5px;
+}
+.it-title.plain {
+  cursor: default;
+}
+.it-title.plain:hover {
+  color: #26302d;
+  text-decoration: none;
+}

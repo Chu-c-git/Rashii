@@ -51,6 +51,9 @@ const AGENT_OF_NODE: Record<string, string> = {
   recommend: "scheduler",
   confirm: "scheduler",
   finalize: "scheduler",
+  // 後端即將新增的行程節點
+  schedule_prepare: "scheduler",
+  schedule_reply: "chat",
   report: "report",
 };
 
@@ -58,4 +61,16 @@ const AGENT_OF_NODE: Record<string, string> = {
 export function agentOfStep(stepName: string): AgentLabel | null {
   const key = AGENT_OF_NODE[stepName];
   return key ? AGENTS[key] : null;
+}
+
+/** 依 key 取 agent（key 來自 AGENT_ORDER） */
+export function agentByKey(key: string): AgentLabel {
+  return AGENTS[key];
+}
+
+// 一般使用者看的名稱：只覆寫與除錯畫面不同的項目，除錯時間軸維持原名
+const USER_LABEL: Record<string, string> = { critic: "決策審查" };
+
+export function userLabel(agent: AgentLabel): string {
+  return USER_LABEL[agent.key] ?? agent.label;
 }

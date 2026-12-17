@@ -217,3 +217,84 @@
 .rc-picker-desc {
   margin-top: 6px;
 }
+
+/* NeedInfoForm：時間區間與欄位群組 */
+.rc-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rc-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ConfirmForm：推薦路線時間軸、房東草稿 */
+.rc-route {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.rc-route-day {
+  margin-bottom: 2px;
+  color: #355e5c;
+  font-size: 12px;
+  font-weight: 700;
+}
+.rc-route ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-route li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+.rc-route-n {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #355e5c;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.rc-route-time {
+  flex: none;
+  color: #6b746d;
+  font-variant-numeric: tabular-nums;
+}
+.rc-drafts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #e6e8e2;
+  border-radius: 8px;
+}
+.rc-drafts > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rc-drafts[open] > :not(summary) {
+  margin-top: 8px;
+}
+.rc-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.rc-reply {
+  min-height: 56px;
+  font-family: inherit;
+  font-size: 14px;
+}

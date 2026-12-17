@@ -33,16 +33,19 @@ def test_get_listing_combines_listing_snapshot_and_room_type():
         {
             ("rental591", "listings"): [
                 {
-                    "listing_id": 591001,
+                    "listing_id": 7,  # 內部流水號，刻意與 591 編號不同
+                    "post_id": 591001,
                     "kind": "獨立套房",
                     "lat": 25.0,
                     "lng": 121.55,
                     "area_ping": 8.0,
                 }
             ],
-            ("rental591", "listing_snapshots"): [
-                {"price_twd_per_month": 16500, "status": "active", "crawled_at": "2026-11-01"}
-            ],
+            ("rental591", "listing_snapshots"): lambda p: (
+                [{"price_twd_per_month": 16500, "status": "active", "crawled_at": "2026-11-01"}]
+                if p["listing_id"] == "eq.7"
+                else []
+            ),
             ("stats", "room_type_map"): [{"room_type": "獨立套房"}],
         },  # fmt: skip
         calls,
@@ -57,7 +60,10 @@ def test_get_listing_combines_listing_snapshot_and_room_type():
         "rent_twd_per_month": 16500,
         "status": "active",
     }
+    listing_params = next(p for s, t, p in calls if t == "listings")
+    assert listing_params["post_id"] == "eq.591001" and "listing_id" not in listing_params
     snapshot_params = next(p for s, t, p in calls if t == "listing_snapshots")
+    assert snapshot_params["listing_id"] == "eq.7"
     assert snapshot_params["order"] == "crawled_at.desc" and snapshot_params["limit"] == "1"
 
 
@@ -70,7 +76,7 @@ def test_get_listing_skips_ids_that_are_not_591_numbers():
 def test_get_listing_accepts_591_id_with_r_prefix():
     calls: list = []
     make_repo({}, calls).get_listing("R108")
-    assert calls[0][2]["listing_id"] == "eq.108"
+    assert calls[0][2]["post_id"] == "eq.108"
 
 
 def test_get_listing_returns_none_when_not_found():

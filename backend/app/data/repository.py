@@ -201,7 +201,8 @@ class SupabaseRentalRepository:
         rows = self._get(
             "rental591",
             "listings",
-            {"listing_id": f"eq.{listing_id}", "select": "listing_id,kind,lat,lng,area_ping"},
+            # post_id 才是 591 物件編號；listing_id 是資料庫內部流水號
+            {"post_id": f"eq.{listing_id}", "select": "listing_id,post_id,kind,lat,lng,area_ping"},
         )
         if not rows:
             return None
@@ -210,7 +211,7 @@ class SupabaseRentalRepository:
             "rental591",
             "listing_snapshots",
             {
-                "listing_id": f"eq.{listing_id}",
+                "listing_id": f"eq.{row['listing_id']}",  # 快照用內部流水號關聯
                 "select": "price_twd_per_month,status,crawled_at",
                 "order": "crawled_at.desc",
                 "limit": "1",
@@ -218,7 +219,7 @@ class SupabaseRentalRepository:
         )
         latest = snapshots[0] if snapshots else {}
         info: ListingInfo = {
-            "listing_id": str(row["listing_id"]),
+            "listing_id": str(row.get("post_id") or listing_id),  # 對外仍是 591 物件編號
             "room_type": self._unify_room_type(row.get("kind")),
             "area_ping": row.get("area_ping"),
             "rent_twd_per_month": latest.get("price_twd_per_month"),

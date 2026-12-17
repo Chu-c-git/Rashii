@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import type { PhotoDataUrl } from "../types";
-import { compressImage } from "../lib/image";
+import { usePhotoPicker } from "../lib/usePhotoPicker";
 import "./chat-components.css";
 
 interface Props {
@@ -15,19 +15,8 @@ interface Props {
 export default function ImageUpload({ photos, onChange, disabled, max = 8 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
-  const [error, setError] = useState("");
 
-  async function addFiles(files: File[]) {
-    const images = files.filter((f) => f.type.startsWith("image/"));
-    if (!images.length) return;
-    setError("");
-    try {
-      const added = await Promise.all(images.slice(0, max - photos.length).map(compressImage));
-      onChange([...photos, ...added]);
-    } catch {
-      setError("照片讀取失敗，請換一張再試。");
-    }
-  }
+  const { addFiles, notice } = usePhotoPicker(photos, onChange, max);
 
   return (
     <div>
@@ -60,7 +49,7 @@ export default function ImageUpload({ photos, onChange, disabled, max = 8 }: Pro
           }}
         />
       </div>
-      {error && <div className="rc-warn">{error}</div>}
+      {notice && <div className="rc-warn">{notice}</div>}
       {photos.length > 0 && (
         <div className="rc-thumbs">
           {photos.map((src, i) => (
