@@ -123,7 +123,7 @@ export default function UserChat({ agentId }: { agentId: string }) {
   };
 
   // 等待使用者回覆 interrupt 時不顯示「作業中」
-  const busyNames = busyKeys.map((k) => userLabel(agentByKey(k))).join("、") || "Rashii 總控";
+  const busyNames = busyKeys.map((k) => userLabel(agentByKey(k))).join("、") || "Rashii";
 
   return (
     <div className={`uc-root${mobileView === "map" ? " show-map" : ""}`}>
@@ -131,9 +131,8 @@ export default function UserChat({ agentId }: { agentId: string }) {
         <AgentRail statuses={statuses} />
       </aside>
 
-      <section className="uc-chat" {...dropProps}>
+      <section className="uc-chat" aria-label="Rashii 對話" {...dropProps}>
         <div className="uc-head">
-          <span className="uc-title">Rashii 總控</span>
           <div className="uc-seg" role="group" aria-label="切換對話或地圖">
             {(["chat", "map"] as const).map((v) => (
               <button

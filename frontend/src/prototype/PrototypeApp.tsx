@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, Compass, Menu } from "lucide-react";
+import { Compass, Menu } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { isDebugMode } from "../chat/lib/debugMode";
 import type { View } from "./data";
@@ -44,19 +44,10 @@ export default function PrototypeApp() {
             </span>
           </button>
           <nav className={menuOpen ? "main-nav open" : "main-nav"}>
-            {navButton("chat", "Agent 聊天室")}
             {navButton("landing", "關於 Rashii")}
+            {navButton("chat", "試試 Rashii")}
           </nav>
           <div className="header-actions">
-            <button className="icon-button notification" aria-label="通知">
-              <Bell size={18} />
-              <span />
-            </button>
-            <button className="profile-chip">
-              <span className="avatar">林</span>
-              <span className="profile-name">林同學</span>
-              <ChevronDown size={15} />
-            </button>
             <button
               className="menu-button"
               onClick={() => setMenuOpen(!menuOpen)}

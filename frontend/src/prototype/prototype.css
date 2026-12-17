@@ -386,6 +386,19 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
 }
+/* 桌機：logo 靠左、導覽置中、右側（手機才有的選單鈕）靠右 */
+@media (min-width: 821px) {
+  .nav-wrap {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .nav-wrap .brand {
+    justify-self: start;
+  }
+  .header-actions {
+    justify-self: end;
+  }
+}
 .brand {
   display: flex;
   align-items: center;
@@ -411,7 +424,6 @@ button:focus-visible {
 .main-nav {
   display: flex;
   gap: 34px;
-  margin-left: 8%;
   height: 100%;
   align-items: center;
 }
@@ -441,7 +453,6 @@ button:focus-visible {
   align-items: center;
   gap: 14px;
 }
-.icon-button,
 .menu-button {
   background: none;
   color: #6b746f;
@@ -449,35 +460,6 @@ button:focus-visible {
   display: grid;
   place-items: center;
   padding: 8px;
-}
-.notification span {
-  position: absolute;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #d97745;
-  top: 5px;
-  right: 6px;
-}
-.profile-chip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #fff;
-  border: 1px solid #e5e7e0;
-  border-radius: 24px;
-  padding: 5px 10px 5px 5px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  background: #efc1a5;
-  color: #743d25;
 }
 .menu-button {
   display: none;
@@ -1153,11 +1135,6 @@ button:focus-visible {
   }
   .main-nav {
     gap: 17px;
-    margin-left: 0;
-  }
-  .profile-name,
-  .profile-chip > svg {
-    display: none;
   }
 }
 @keyframes livePulse {
@@ -1319,9 +1296,6 @@ button:focus-visible {
   }
   .menu-button {
     display: grid;
-  }
-  .notification {
-    display: none;
   }
   .site-footer {
     padding: 25px 20px 32px;

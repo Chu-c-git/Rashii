@@ -79,12 +79,12 @@ export default function AgentRail({ statuses }: Props) {
               </span>
               {status === "done" && (
                 <span className="ar-badge done" aria-hidden>
-                  <Check size={10} strokeWidth={3.5} />
+                  <Check size={8} strokeWidth={3.5} />
                 </span>
               )}
               {status === "error" && (
                 <span className="ar-badge error" aria-hidden>
-                  <AlertTriangle size={10} strokeWidth={3} />
+                  <AlertTriangle size={8} strokeWidth={3} />
                 </span>
               )}
             </li>

@@ -4,7 +4,7 @@
   height: calc(100dvh - 76px);
   display: grid;
   /* 角色列｜對話｜地圖，對話與地圖約各占一半 */
-  grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 66px minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   padding: 12px 20px;
   color: #26302d;
@@ -65,9 +65,9 @@
   padding: 10px 16px;
   border-bottom: 1px solid #e8ebe5;
 }
-.uc-title {
-  color: #355e5c;
-  font-weight: 700;
+/* 桌機沒有切換鈕，新對話鈕仍靠右 */
+.uc-head .chat-btn {
+  margin-left: auto;
 }
 .uc-thinking {
   min-height: 22px;
