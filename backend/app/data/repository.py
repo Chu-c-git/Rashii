@@ -179,9 +179,11 @@ class SupabaseRentalRepository:
         if not include_social_housing:
             params["is_social_housing"] = "is.false"
 
+        # 呼叫端傳的是 Listing.source_id（如 R22484013），資料庫存的是數字部分
+        exclude_id = str(exclude_591_id).strip().removeprefix("R").removeprefix("r")
         found: list[ComparableRow] = []
         for row in self._get_all("stats", "rent_comparables", params):
-            if row["source"] != "lvr" and row["source_id"] == exclude_591_id:
+            if exclude_591_id and row["source"] != "lvr" and str(row["source_id"]) == exclude_id:
                 continue
             r_lat, r_lng = row.get("lat"), row.get("lng")
             if r_lat is None or r_lng is None or (float(r_lat) == 0.0 and float(r_lng) == 0.0):
