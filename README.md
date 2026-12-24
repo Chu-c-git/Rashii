@@ -1,91 +1,91 @@
-<h1 align="center">Rashii：租金推理與動態排程 Agent 系統</h1>
+<h1 align="center">Rashii: A Multi-Agent System for Rent Estimation and Viewing Schedules</h1>
 
 <p align="right">
-  <b>繁體中文</b> | <a href="README.en.md">English</a>
+  <b>English</b> | <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Rashii 展示：照片估租金、591 網址評估、一次排三間看房" width="800">
+  <img src="docs/demo.gif" alt="Rashii demo: estimating rent from photos, evaluating a 591 listing URL, and scheduling three viewings at once" width="800">
   <br>
-  <a href="https://youtu.be/SNpX64L8qGs">▶ 觀看完整展示影片（YouTube）</a>
+  <a href="https://youtu.be/SNpX64L8qGs">▶ Watch the full demo video (YouTube)</a>
 </p>
 
-租屋時常遇到三個難題：不知道開價合不合理、照片和實際屋況可能有落差、加上水電與通勤後每月到底要花多少也算不清楚。Rashii 讓多個 AI Agent 分工合作，從照片判讀屋況，比對實價登錄與 591 行情估出合理租金區間，再算出含水電、補貼與通勤的每月真實居住成本。最後依使用者的時間自動排好看房路線，並把每個判斷的依據整理成報告，讓租屋決定有憑有據。
+Renters face three common problems: they can't tell whether an asking price is fair, listing photos may not match the actual condition of the place, and it's hard to work out what a month will really cost once utilities and commuting are added. Rashii has several AI agents work together: they read the property's condition from photos, compare it against Taiwan's official rental transaction records and 591 (Taiwan's largest rental listing site) to estimate a fair rent range, and calculate the true monthly cost of living there, including utilities, subsidies and commuting. It then plans a viewing route around the user's available times and writes up the reasoning behind every judgment in a report, so rental decisions are backed by evidence.
 
-本專案為 115-1「Agentic AI 在金融領域的應用」期末專案。架構與技術選擇見 [docs/architecture.md](docs/architecture.md)，後續可改善方向見 [docs/roadmap.md](docs/roadmap.md)。
+This is the final project for the course "Agentic AI Applications in Finance" (fall 2026, academic term 115-1). For the architecture and technology choices, see [docs/architecture.md](docs/architecture.md); for future improvements, see [docs/roadmap.md](docs/roadmap.md). Both documents are in Traditional Chinese.
 
 > [!WARNING]
-> **若要正式上線，需改用 Google Maps 底圖。** 目前底圖是 MapLibre + OpenFreeMap，但地圖上畫了 Google Routes API 的路線與 Geocoding API 換算的座標。依 Google Maps Platform 條款，這些資料不可與非 Google 地圖搭配使用（主條款 3.2.3(e)、服務專屬條款 B.20.2、B.6.2）。課堂展示以外的公開部署，請先改用 Google Maps 底圖（例如 Maps JavaScript API），或拿掉地圖上的 Google 路線與座標、只用文字顯示交通時間。詳見 [issue #39](https://github.com/Chu-c-git/Rashii/issues/39)。
+> **A production launch requires switching to a Google Maps basemap.** The current basemap is MapLibre + OpenFreeMap, but the map draws routes from the Google Routes API and coordinates from the Geocoding API. Under the Google Maps Platform terms, this data may not be used with a non-Google map (Terms of Service 3.2.3(e); Service Specific Terms B.20.2 and B.6.2). For any public deployment beyond a classroom demo, first switch to a Google Maps basemap (for example, the Maps JavaScript API), or remove the Google routes and coordinates from the map and show travel times as text only. See [issue #39](https://github.com/Chu-c-git/Rashii/issues/39).
 
 ---
 
-## 快速開始
+## Quick start
 
-### 1. 安裝工具
+### 1. Install the tools
 
 | | Windows | Mac |
 |---|---|---|
-| Docker | 安裝 WSL2（系統管理員 PowerShell：`wsl --install`），再安裝 Docker Desktop 並啟用 WSL2 backend | 安裝 Docker Desktop |
-| 編輯器 | VS Code + 「WSL」與「Dev Containers」擴充 | VS Code + 「Dev Containers」擴充 |
+| Docker | Install WSL2 (in an administrator PowerShell: `wsl --install`), then install Docker Desktop and enable the WSL2 backend | Install Docker Desktop |
+| Editor | VS Code + the "WSL" and "Dev Containers" extensions | VS Code + the "Dev Containers" extension |
 
-> **Windows 重要**：請把 repo clone 到 **WSL 的檔案系統**（例如 `~/code/rashii`），不要放在 `C:\` 或 `D:\`。
-> 放在 Windows 磁碟上，容器偵測不到檔案變更，熱重載會失效，而且很慢。
-> 在 WSL 終端機執行 `code .` 開啟專案。
+> **Important on Windows**: clone the repo into the **WSL file system** (for example `~/code/rashii`), not onto `C:\` or `D:\`.
+> On a Windows drive, the containers can't detect file changes, so hot reload stops working and everything is slow.
+> Open the project by running `code .` in a WSL terminal.
 
-### 2. 設定環境變數
+### 2. Set the environment variables
 
 ```bash
 cp .env.example .env
-# 編輯 .env，至少填入 GOOGLE_API_KEY 與 GEMINI_MODEL
+# Edit .env and fill in at least GOOGLE_API_KEY and GEMINI_MODEL
 ```
 
-### 3. 啟動（擇一）
+### 3. Start (choose one)
 
-**方式 A：Docker Compose（推薦）**
+**Option A: Docker Compose (recommended)**
 
 ```bash
 docker compose up --build
 ```
 
-- 前端：http://localhost:4000（主畫面）
-- 地圖測試頁：http://localhost:4000/ui_test（原本的地圖 + 面板，用來確認地圖動態調整與 RWD 視窗）
-- 後端 API 文件：http://localhost:6001/docs
+- Frontend: http://localhost:4000 (main app)
+- Map test page: http://localhost:4000/ui_test (the original map + panel, for checking map behavior and responsive layouts)
+- Backend API docs: http://localhost:6001/docs
 
-修改原始碼會自動重載。**新增依賴後**需要重建：
+Source changes reload automatically. **After adding a dependency**, rebuild:
 
 ```bash
-docker compose up --build -V   # -V 會重建 node_modules 的匿名 volume
+docker compose up --build -V   # -V recreates the anonymous node_modules volume
 ```
 
-**方式 B：Dev Container**
+**Option B: Dev Container**
 
-VS Code 指令面板 →「Dev Containers: Reopen in Container」，建好後在兩個終端機分別執行：
+In the VS Code command palette, run "Dev Containers: Reopen in Container". Once it's built, run these in two terminals:
 
 ```bash
 cd backend && uv run uvicorn app.main:app --port 6001 --reload
 cd frontend && npm run dev
 ```
 
-### 4. 常用指令
+### 4. Common commands
 
 ```bash
-# 後端（在 backend/）
-uv add <套件>              # 新增依賴（會更新 pyproject.toml 與 uv.lock）
-uv run pytest              # 測試
+# Backend (in backend/)
+uv add <package>           # add a dependency (updates pyproject.toml and uv.lock)
+uv run pytest              # tests
 uv run ruff check . --fix  # lint
-uv run langgraph dev       # 開啟 LangGraph Studio，視覺化除錯 Agent 圖
+uv run langgraph dev       # open LangGraph Studio to debug the agent graphs visually
 
-# 前端（在 frontend/）
-npm install <套件>
-npm run build              # 型別檢查 + 打包
-npm run gen:api            # 從後端 OpenAPI 產生 TypeScript 型別（後端需在執行中）
+# Frontend (in frontend/)
+npm install <package>
+npm run build              # type-check + build
+npm run gen:api            # generate TypeScript types from the backend OpenAPI schema (backend must be running)
 ```
 
-在 Docker Compose 模式下，指令要在容器內執行，例如 `docker compose exec backend pytest`。
+In Docker Compose mode, run these inside the containers, for example `docker compose exec backend pytest`.
 
 ---
 
-## 專案結構
+## Project structure
 
 ```
 .
@@ -93,43 +93,43 @@ npm run gen:api            # 從後端 OpenAPI 產生 TypeScript 型別（後端
 ├─ .env.example
 ├─ backend/
 │  ├─ app/
-│  │  ├─ main.py            FastAPI 入口
-│  │  ├─ config.py          環境變數設定
+│  │  ├─ main.py            FastAPI entry point
+│  │  ├─ config.py          environment settings
 │  │  ├─ api/routes.py      HTTP / SSE endpoints
 │  │  ├─ agents/
-│  │  │  ├─ state.py        Agent 之間共用的 State 契約
-│  │  │  ├─ graph.py        估價主圖（空間鑑識 → 市場分析 → Critic）
-│  │  │  ├─ supervisor/     總控主圖，串起七個 Agent
-│  │  │  ├─ llm.py          LLM 工廠
-│  │  │  ├─ dispatcher/     任務分派 Agent
-│  │  │  ├─ spatial/        空間鑑識 Agent
-│  │  │  ├─ market/         市場分析 Agent
-│  │  │  ├─ critic/         決策審查 Agent
-│  │  │  ├─ finance/        財務精算 Agent
-│  │  │  ├─ scheduler/      行程管家 Agent
-│  │  │  └─ reporter/       報告彙整 Agent
-│  │  ├─ tools/             電費、水費、瓦斯、補貼、交通費、路徑求解等純函式試算
-│  │  └─ data/              資料存取層（Repository）
+│  │  │  ├─ state.py        State contract shared between agents
+│  │  │  ├─ graph.py        estimation graph (spatial → market → critic)
+│  │  │  ├─ supervisor/     supervisor graph that connects the seven agents
+│  │  │  ├─ llm.py          LLM factory
+│  │  │  ├─ dispatcher/     task dispatcher agent
+│  │  │  ├─ spatial/        spatial inspection agent (reads photos)
+│  │  │  ├─ market/         market analysis agent
+│  │  │  ├─ critic/         critic agent (reviews estimates)
+│  │  │  ├─ finance/        finance agent (true monthly cost)
+│  │  │  ├─ scheduler/      scheduling agent (viewing routes)
+│  │  │  └─ reporter/       report agent
+│  │  ├─ tools/             pure-function calculations: electricity, water, gas, subsidies, fares, route solving
+│  │  └─ data/              data access layer (Repository)
 │  ├─ tests/
-│  ├─ eval/                 評估實驗（見 docs/evaluation.md）
-│  └─ langgraph.json        LangGraph Studio 設定
+│  ├─ eval/                 evaluation experiments (see docs/evaluation.md)
+│  └─ langgraph.json        LangGraph Studio config
 ├─ frontend/src/
-│  ├─ main.tsx              依網址切換：/ui_test → App.tsx（地圖測試），其他 → prototype
-│  ├─ prototype/            主畫面
-│  ├─ api/                  後端呼叫
+│  ├─ main.tsx              routes by URL: /ui_test → App.tsx (map test), anything else → prototype
+│  ├─ prototype/            main app
+│  ├─ api/                  backend calls
 │  └─ components/
-│     ├─ layout/AppShell    RWD 版面
+│     ├─ layout/AppShell    responsive layout
 │     ├─ map/               MapLibre + deck.gl
-│     └─ panel/             操作面板
-├─ data/                    資料與 ETL（原始資料不進 git）
-└─ docs/                    架構、評估與後續改善方向
+│     └─ panel/             control panel
+├─ data/                    data and ETL (raw data is not committed)
+└─ docs/                    architecture, evaluation and future improvements
 ```
 
-## 參與貢獻
+## Contributing
 
-歡迎從 [docs/roadmap.md](docs/roadmap.md) 挑一項開 issue 或 PR。開發規範（分支命名、commit 格式、送 PR 前要通過的檢查）見 [AGENTS.md](AGENTS.md)。請勿把 `.env` 與 API key 提交進 git；新增環境變數時同步更新 `.env.example`。
+Pick an item from [docs/roadmap.md](docs/roadmap.md) and open an issue or PR. Development conventions (branch names, commit format, checks that must pass before a PR) are in [AGENTS.md](AGENTS.md). Never commit `.env` or API keys; when you add an environment variable, update `.env.example` too.
 
-## 貢獻者
+## Contributors
 
 <table>
   <tr>
@@ -166,6 +166,6 @@ npm run gen:api            # 從後端 OpenAPI 產生 TypeScript 型別（後端
   </tr>
 </table>
 
-## 授權
+## License
 
 [MIT License](LICENSE)
