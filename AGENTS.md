@@ -11,7 +11,7 @@ Rashii — rent estimation & viewing-schedule multi-agent system (NCCU Agentic A
 - `frontend/`: React 19 + Vite + TypeScript + Tailwind 4, MapLibre + deck.gl
 - `data/`: ETL scripts only; `data/raw/` and `data/processed/` are not committed
 - Architecture & design decisions: `docs/architecture.md` — read before structural changes
-- Task list: `docs/exercises.md`; code locations are marked `TODO(練習 N)`
+- Future work: `docs/roadmap.md`
 
 ## Commands
 

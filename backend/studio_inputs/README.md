@@ -28,14 +28,14 @@ backend/studio_inputs/
 ```
 
 - `offline_expect` 的 key 用點號表示巢狀與陣列索引，例如 `report.verdict.label`、`critic_feedback.0.code`；
-  `"__raises__": "ValueError"` 表示預期節點丟出該例外。這些值是**目前程式（main @ 9116b9d）的行為**，
+  `"__raises__": "ValueError"` 表示預期節點丟出該例外。這些值是**撰寫當時程式的行為**，
   修正 issue 後若行為改變，請一併更新 description 與 `offline_expect`。
 - 照片不內嵌，用標記表示（路徑相對 repo 根目錄）：
   - `"@photo:data/raw/spatial_sample/set_1_new/00_6c7c05ea.webp"`：單張照片
   - `"@photo_set:data/raw/spatial_sample/set_1_new"`：只能放在陣列裡，展開成資料夾內依檔名排序的前 N 張
     （N = `photo_limit`，沒寫就全部）
 - 照片樣本放在 `data/raw/spatial_sample/set_1_new`（新裝潢，14 張）與 `set_2_old`（老舊，7 張），
-  `data/raw/` 不進版控，請自行從組內共用位置取得。
+  `data/raw/` 不進版控，請自行準備照片放到對應路徑，或改用上述標記指向自己的資料夾。
 - 不含照片標記的情境（2_market、3_critic、4_scheduler、5_finance、6_reporter），`input` 本身就能直接貼。
 
 ## 產生可貼上的 JSON

@@ -27,10 +27,7 @@ def critic_node(state: RentState) -> dict:
     代表照片本身無法判斷，不再為它退回空間鑑識；改在 critic_notes 註明需使用者確認或補照。
     只剩這類問題時直接 escalate；還有其他可修的問題時，照常退回處理那些。
 
-    TODO(練習 2 進階)：
-      - 改用 LLM 檢核（規則保留作為保底），可處理「偏離有合理原因」→ approve 並註記
-      - data_conflicts（任務分派 Agent 提案中的欄位）上線後，納入特徵歸因
-      - 退回原因寫入長期記憶（Reflexion），同類物件下次優先檢查
+    後續改善方向見 docs/roadmap.md。
     """
     revision_count = state.get("revision_count", 0)
     round_no = revision_count + 1

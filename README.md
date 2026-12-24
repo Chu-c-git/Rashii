@@ -1,14 +1,17 @@
-# Rashii：租金推理與動態排程 Agent 系統
+<h1 align="center">Rashii：租金推理與動態排程 Agent 系統</h1>
 
-115-1 Agentic AI 在金融領域的應用 期末專案。
+<p align="center">
+  <img src="docs/demo.gif" alt="Rashii 展示：照片估租金、591 網址評估、一次排三間看房" width="800">
+  <br>
+  <a href="https://youtu.be/SNpX64L8qGs">▶ 觀看完整展示影片（YouTube）</a>
+</p>
 
-- 前端：React + Vite + TypeScript + Tailwind，地圖使用 MapLibre GL（3D 底圖）+ deck.gl
-- 後端：FastAPI + LangGraph，LLM 使用 Google Gemini，追蹤與評估使用 LangSmith
-- 資料庫：Supabase（尚未接入，POC 階段讀取 `data/processed/` 的檔案）
+租屋時常遇到三個難題：不知道開價合不合理、照片和實際屋況可能有落差、加上水電與通勤後每月到底要花多少也算不清楚。Rashii 讓多個 AI Agent 分工合作，從照片判讀屋況，比對實價登錄與 591 行情估出合理租金區間，再算出含水電、補貼與通勤的每月真實居住成本。最後依你的時間自動排好看房路線，並把每個判斷的依據整理成報告，讓租屋決定有憑有據。
 
-**前端 Prototype**：<https://rashii-rental-platfo-i9l7.bolt.host/>（暫時版本，之後會調整；已複製到 `frontend/src/prototype/`）
+本專案為 115-1「Agentic AI 在金融領域的應用」期末專案。架構與技術選擇見 [docs/architecture.md](docs/architecture.md)，後續可改善方向見 [docs/roadmap.md](docs/roadmap.md)。
 
-架構說明與技術選擇理由見 [docs/architecture.md](docs/architecture.md)，開發練習清單見 [docs/exercises.md](docs/exercises.md)。
+> [!WARNING]
+> **若要正式上線，需改用 Google Maps 底圖。** 目前底圖是 MapLibre + OpenFreeMap，但地圖上畫了 Google Routes API 的路線與 Geocoding API 換算的座標。依 Google Maps Platform 條款，這些資料不可與非 Google 地圖搭配使用（主條款 3.2.3(e)、服務專屬條款 B.20.2、B.6.2）。課堂展示以外的公開部署，請先改用 Google Maps 底圖（例如 Maps JavaScript API），或拿掉地圖上的 Google 路線與座標、只用文字顯示交通時間。詳見 [issue #39](https://github.com/Chu-c-git/Rashii/issues/39)。
 
 ---
 
@@ -40,7 +43,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- 前端：http://localhost:4000（prototype 畫面）
+- 前端：http://localhost:4000（主畫面）
 - 地圖測試頁：http://localhost:4000/ui_test（原本的地圖 + 面板，用來確認地圖動態調整與 RWD 視窗）
 - 後端 API 文件：http://localhost:6001/docs
 
@@ -90,60 +93,38 @@ npm run gen:api            # 從後端 OpenAPI 產生 TypeScript 型別（後端
 │  │  ├─ config.py          環境變數設定
 │  │  ├─ api/routes.py      HTTP / SSE endpoints
 │  │  ├─ agents/
-│  │  │  ├─ state.py        ★ 共用 State 契約（改動前先討論）
-│  │  │  ├─ graph.py        主圖組裝
+│  │  │  ├─ state.py        Agent 之間共用的 State 契約
+│  │  │  ├─ graph.py        估價主圖（空間鑑識 → 市場分析 → Critic）
+│  │  │  ├─ supervisor/     總控主圖，串起七個 Agent
 │  │  │  ├─ llm.py          LLM 工廠
-│  │  │  ├─ spatial/        1. 空間鑑識 Agent
-│  │  │  ├─ market/         2. 市場分析 Agent
-│  │  │  ├─ critic/         3. 決策審查 Agent
-│  │  │  ├─ scheduler/      4. 行程管家 Agent
-│  │  │  └─ finance/        5. 財務精算 Agent
-│  │  ├─ tools/             電費、補貼、路徑求解、地圖、實價登錄查詢
+│  │  │  ├─ dispatcher/     任務分派 Agent
+│  │  │  ├─ spatial/        空間鑑識 Agent
+│  │  │  ├─ market/         市場分析 Agent
+│  │  │  ├─ critic/         決策審查 Agent
+│  │  │  ├─ finance/        財務精算 Agent
+│  │  │  ├─ scheduler/      行程管家 Agent
+│  │  │  └─ reporter/       報告彙整 Agent
+│  │  ├─ tools/             電費、水費、瓦斯、補貼、交通費、路徑求解等純函式試算
 │  │  └─ data/              資料存取層（Repository）
 │  ├─ tests/
+│  ├─ eval/                 評估實驗（見 docs/evaluation.md）
 │  └─ langgraph.json        LangGraph Studio 設定
 ├─ frontend/src/
 │  ├─ main.tsx              依網址切換：/ui_test → App.tsx（地圖測試），其他 → prototype
-│  ├─ prototype/            前端 prototype（暫時版本）
+│  ├─ prototype/            主畫面
 │  ├─ api/                  後端呼叫
 │  └─ components/
 │     ├─ layout/AppShell    RWD 版面
 │     ├─ map/               MapLibre + deck.gl
 │     └─ panel/             操作面板
 ├─ data/                    資料與 ETL（原始資料不進 git）
-└─ docs/
+└─ docs/                    架構、評估與後續改善方向
 ```
 
-## 開發練習（TODO）
+## 參與貢獻
 
-程式碼中以 `TODO(練習 N)` 標記待實作位置，可在 VS Code 用 Ctrl+Shift+F 搜尋 `TODO(練習 2)` 找出所有相關檔案。每個練習的步驟、提示與驗證方式見 [docs/exercises.md](docs/exercises.md)。
+歡迎從 [docs/roadmap.md](docs/roadmap.md) 挑一項開 issue 或 PR。開發規範（分支命名、commit 格式、送 PR 前要通過的檢查）見 [AGENTS.md](AGENTS.md)。請勿把 `.env` 與 API key 提交進 git；新增環境變數時同步更新 `.env.example`。
 
-<details>
-<summary><b>點此展開 TODO 清單（共 11 項）</b></summary>
+## 授權
 
-<br>
-
-| # | 主題 | 要修改的位置 | 建議負責 | 狀態 |
-|---|---|---|---|---|
-| 1 | **State 契約**：補齊 Agent 之間傳遞的資料欄位 | [state.py](backend/app/agents/state.py) | 全員一起 | ⬜ |
-| 2 | **主圖與 Critic 迴圈**：串起 spatial → market → critic 與退回邏輯 | [graph.py](backend/app/agents/graph.py)、[critic/node.py](backend/app/agents/critic/node.py)、[market/node.py](backend/app/agents/market/node.py)、[test_graph.py](backend/tests/test_graph.py) | Critic 負責人 | ⬜ |
-| 3 | **空間鑑識接 Gemini**：多模態輸入與結構化輸出 | [spatial/node.py](backend/app/agents/spatial/node.py)、[spatial/prompts.py](backend/app/agents/spatial/prompts.py) | 空間鑑識負責人 | ⬜ |
-| 4 | **LangSmith 追蹤與照片遮蔽** | `.env`、[llm.py](backend/app/agents/llm.py)（見 exercises.md） | 任一人 | ⬜ |
-| 5 | **SSE 即時串流**：前端看到 Agent 每一步進度 | 後端 [routes.py](backend/app/api/routes.py)；前端 [client.ts](frontend/src/api/client.ts)、[EstimatePanel.tsx](frontend/src/components/panel/EstimatePanel.tsx) | 前端 + 後端各一 | ⬜ |
-| 6 | **電費與補貼工具**（先寫測試再實作） | [electricity.py](backend/app/tools/electricity.py)、[subsidy.py](backend/app/tools/subsidy.py)、[test_electricity.py](backend/tests/test_electricity.py)、[finance/node.py](backend/app/agents/finance/node.py) | 財務精算負責人 | ⬜ |
-| 7 | **3D 地圖** 與 deck.gl 圖層；進階：可拖曳 bottom sheet | [RentMap.tsx](frontend/src/components/map/RentMap.tsx)、[AppShell.tsx](frontend/src/components/layout/AppShell.tsx) | 前端 | ⬜ |
-| 8 | **看房路線排程**（OR-Tools VRPTW） | [route_solver.py](backend/app/tools/route_solver.py)、[maps.py](backend/app/tools/maps.py)、[scheduler/node.py](backend/app/agents/scheduler/node.py) | 行程管家負責人 | ⬜ |
-| 9 | **資料管線**：租屋資料 → 比較案例查詢 | [data/etl/](data/etl/)、[repository.py](backend/app/data/repository.py)、[real_estate.py](backend/app/tools/real_estate.py)、[market/node.py](backend/app/agents/market/node.py) | 市場分析負責人 | ⬜ |
-| 10 | **人機協作（interrupt）**：信心不足時請使用者補照 | [graph.py](backend/app/agents/graph.py)、[routes.py](backend/app/api/routes.py) | — | ⬜ |
-| 11 | **評估實驗**：報告第六節的三組對照（MAPE、區間命中率） | 新增 `backend/eval/`（見 exercises.md） | 全員 | ⬜ |
-
-建議順序：**1 → 2** 先完成（其他 Agent 都依賴 State 契約），之後 3、6、7、8 可平行開發。完成後把狀態改成 ✅。
-
-</details>
-
-## 協作流程
-
-1. 從 `main` 開分支：`feat/<agent>-<描述>`，例如 `feat/critic-routing`
-2. 發 PR，CI（ruff、pytest、tsc、build）通過後請一位組員 review 再合併
-3. 改動 `backend/app/agents/state.py` 前先在群組討論，因為它是所有 Agent 之間的介面
-4. `.env` 與 API key 不進 git；新增環境變數時同步更新 `.env.example`
+[MIT License](LICENSE)

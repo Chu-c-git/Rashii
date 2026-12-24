@@ -148,9 +148,7 @@ def spatial_node(state: RentState) -> dict:
     被 Critic 退回時（critic_feedback 有 target == "features" 的項目），
     只重看被點名的欄位，其餘沿用上一輪 features。
 
-    TODO(練習 3 進階)：內部「感知→規劃→行動→觀察→反思」迴圈
-      - 信心不足的欄位重看照片，最多 3 輪；仍不足就產生補件請求
-      - 迴圈可以寫成這個 Agent 自己的 subgraph
+    後續改善方向見 docs/roadmap.md。
     """
     features = _analyze_state(state)
     return {"features": apply_listing(features, state.get("listing"))}

@@ -5,8 +5,6 @@
                                        └─ redo_market   → market
 
 可用 `uv run langgraph dev` 打開 LangGraph Studio 檢查圖的形狀。
-
-TODO(練習 10)：傳入 checkpointer（先用 MemorySaver），才能使用 interrupt() 讓使用者補照
 """
 
 from langgraph.graph import END, START, StateGraph

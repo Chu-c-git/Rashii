@@ -1,13 +1,6 @@
-"""Agent 之間共用的 State 契約。
-
-這是全組的「介面約定」：每個 Agent 只讀寫自己負責的欄位。
-改動欄位前請先在群組討論，PR 模板中也要勾選。
-
-TODO(練習 1)：和組員一起把下面標 TODO 的模型補完。
-  - 依報告表 4~8 列出每個 Agent 的輸入與輸出
-  - 數值欄位要標單位（元/月、坪、分鐘），避免組員之間誤解
-  - 想一想：哪些欄位會被 Critic 退回時覆寫？哪些要累積（例如 critic_notes）？
-    累積型欄位可用 Annotated[list[str], operator.add] 作為 reducer
+"""
+Agent 之間共用的 State 契約，每個 Agent 只讀寫自己負責的欄位。
+改動欄位後 PR 模板中也要勾選對應內容。
 """
 
 import operator
@@ -37,7 +30,7 @@ class FieldEvidence[T](BaseModel):
 
 
 class PropertyFeatures(BaseModel):
-    """空間鑑識 Agent 的輸出。已放幾個範例欄位，請依估價需要擴充。"""
+    """空間鑑識 Agent 的輸出。已放幾個範例欄位，可依估價需要擴充。"""
 
     building_type: FieldEvidence[BuildingType] = Field(
         default_factory=FieldEvidence[BuildingType],
@@ -60,9 +53,8 @@ class PropertyFeatures(BaseModel):
 
 
 class Comparable(BaseModel):
-    """市場分析 Agent 找到的單筆比較案例。
-
-    【提案中，待市場分析負責人確認】Critic 用這些欄位檢查「比較案例品質」：
+    """
+    市場分析 Agent 找到的單筆比較案例。Critic 用這些欄位檢查「比較案例品質」：
     距離、時間、屋齡差距是否過大，以及差異調整是否有說明。
     """
 
@@ -82,9 +74,8 @@ class Comparable(BaseModel):
 
 
 class RentEstimate(BaseModel):
-    """市場分析 Agent 的估價結果。
-
-    【提案中，待市場分析負責人確認】Critic 用這些欄位檢查：
+    """
+    市場分析 Agent 的估價結果。Critic 用這些欄位檢查：
     推理依據是否引用真實存在的特徵與案例、區間寬度與信心是否一致。
     """
 
@@ -120,8 +111,8 @@ CriticIssueCode = Literal[
 
 
 class CriticIssue(BaseModel):
-    """Critic 發現的單一問題（結構化）。
-
+    """
+    Critic 發現的單一問題（結構化）。
     被退回的 Agent 讀 target、code、field、comparable_ids 即可，不需 LLM 解讀。
     """
 
@@ -133,7 +124,9 @@ class CriticIssue(BaseModel):
 
 
 class Listing(BaseModel):
-    """任務分派 Agent 整理出的物件刊登資料；兩種入口（591 網址、上傳照片）都轉成這個格式。"""
+    """
+    任務分派 Agent 整理出的物件刊登資料；兩種入口（591 網址、上傳照片）都轉成這個格式。
+    """
 
     source: Literal["591", "user"] = Field(description="591：由網址擷取；user：使用者自行輸入")
     source_id: str | None = Field(None, description="591 物件編號，例如 R22408110")
@@ -150,7 +143,9 @@ class Listing(BaseModel):
 
 
 class RentState(TypedDict, total=False):
-    """估價主圖的 State。行程管家與財務精算之後可以另開一張圖與自己的 State。"""
+    """
+    估價主圖的 State。行程管家與財務精算之後可以另開一張圖與自己的 State。
+    """
 
     # --- 使用者輸入 ---
     photos: list[str]

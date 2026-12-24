@@ -1,4 +1,4 @@
-# 評估結果（練習 11）
+# 評估結果
 
 操作方式見 [evaluation.md](evaluation.md)。本文每個數字都來自已存檔的結果：
 `backend/eval/results/arms_summary.json`、`behavior_summary.json`（含 `social_housing_review.json`），明細在 `data/processed/eval/`（不進 git）。
@@ -60,12 +60,11 @@
 4. 輸入的照片是刊登廣告照片（會修圖、挑角度、含地圖截圖與外觀），不是租客自己拍的。
 5. 同一間房東重新刊登的資料可能在資料庫的歷史行情中；已確認這 30 筆的編號都不在 `stats.rent_comparables` 與 `rental591.listings`，但不能排除同一房源以別的編號重新刊登而幫到 B、C。
 6. 每個物件 A 組基準看得到刊登資訊（坪數、樓層等），所以 A 並不是「什麼都不知道」的下限。
-7. 我沒有使用 Chrome 工具（本次環境無法使用）；591 頁面用專案內的 httpx 抓取器、Wikimedia 圖片用 curl 下載。
+7. 591 頁面以專案內的 httpx 抓取器取得，Wikimedia 圖片以 curl 下載。
 
 ### LangSmith
 
-- 資料集 `rashii-eval-591-30`（30 筆，只有文字與照片張數）：
-  `https://smith.langchain.com/o/5861665e-d466-4e2e-b7e1-d3fa3102cc0b/datasets/f830fed6-0e1c-419b-a2a4-50791871350a`
+- 資料集 `rashii-eval-591-30`（30 筆，只有文字與照片張數）。
 - Experiments：`rashii-eval-A-baseline-495ff67f`、`rashii-eval-B-no-critic-80939aae`、`rashii-eval-C-full-a5809b24`。
 - 隱私掃描：把這三個專案的所有 run 全抓下來（A 122、B 338、C 414，共 **874 個 run**），找 `data:image`、`base64,`、長 base64，**0 筆命中**。先前冒煙測試（58 個 run）也是 0 筆，這些暫時專案與中斷的實驗已刪除。
 - LangSmith 介面上 `critic_error_change_vs_b` 的平均顯示 0，是因為不適用的物件被算進去；請以本機 JSON 為準。
@@ -147,4 +146,4 @@ Gemini 曾有一段時間（約 10 多分鐘）持續回 503 high demand；程�
 - Market 同時收到 `critic_feedback` 與 JSON 格式的 `critic_notes` 時，只採用前者 → M-02 兩項 fail。沒有修，實際影響有限（見上表）。
 - **Critic 退回後，`critic_history` 與 `query_log` 會重複**：Market 子圖回傳完整的累積欄位，估價主圖（`backend/app/agents/graph.py`）的 reducer 又加一次。以替身工具直接執行真實的 `build_graph` 重現：預期 `[R1, R2]`，實際 `[R1, R1, R2]`。報告的審查紀錄會出現重複項目，不影響估價數字。沒有修。
 - 淨月支出在補助、管理費等欄位沒填時是 None → E-02、E-03、E-06。
-- 已修（本次分支第一個 commit）：`SupabaseRentalRepository.find_comparables` 以 `R` 開頭的 591 編號排除自己會失效。需執行 `docker compose restart mcp`，你的 app 才會用到修正（我沒有重啟你的容器）。
+- 已修：`SupabaseRentalRepository.find_comparables` 以 `R` 開頭的 591 編號排除自己會失效。修正後需執行 `docker compose restart mcp` 才會生效。
