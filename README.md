@@ -6,7 +6,7 @@
   <a href="https://youtu.be/SNpX64L8qGs">▶ 觀看完整展示影片（YouTube）</a>
 </p>
 
-租屋時常遇到三個難題：不知道開價合不合理、照片和實際屋況可能有落差、加上水電與通勤後每月到底要花多少也算不清楚。Rashii 讓多個 AI Agent 分工合作，從照片判讀屋況，比對實價登錄與 591 行情估出合理租金區間，再算出含水電、補貼與通勤的每月真實居住成本。最後依你的時間自動排好看房路線，並把每個判斷的依據整理成報告，讓租屋決定有憑有據。
+租屋時常遇到三個難題：不知道開價合不合理、照片和實際屋況可能有落差、加上水電與通勤後每月到底要花多少也算不清楚。Rashii 讓多個 AI Agent 分工合作，從照片判讀屋況，比對實價登錄與 591 行情估出合理租金區間，再算出含水電、補貼與通勤的每月真實居住成本。最後依使用者的時間自動排好看房路線，並把每個判斷的依據整理成報告，讓租屋決定有憑有據。
 
 本專案為 115-1「Agentic AI 在金融領域的應用」期末專案。架構與技術選擇見 [docs/architecture.md](docs/architecture.md)，後續可改善方向見 [docs/roadmap.md](docs/roadmap.md)。
 
@@ -124,6 +124,16 @@ npm run gen:api            # 從後端 OpenAPI 產生 TypeScript 型別（後端
 ## 參與貢獻
 
 歡迎從 [docs/roadmap.md](docs/roadmap.md) 挑一項開 issue 或 PR。開發規範（分支命名、commit 格式、送 PR 前要通過的檢查）見 [AGENTS.md](AGENTS.md)。請勿把 `.env` 與 API key 提交進 git；新增環境變數時同步更新 `.env.example`。
+
+## 貢獻者
+
+| 姓名 | GitHub |
+|---|---|
+| Drew Chen | [@Chu-c-git](https://github.com/Chu-c-git) |
+| Penny Tsai | [@Nocab0819](https://github.com/Nocab0819) |
+| Jiayun Tsai | [@lavender0330](https://github.com/lavender0330) |
+| Chenyen Hsu | [@hsu0694](https://github.com/hsu0694) |
+| Shuan Chen | [@shu-an-chen](https://github.com/shu-an-chen) |
 
 ## 授權
 
