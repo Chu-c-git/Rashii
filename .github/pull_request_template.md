@@ -1,6 +1,6 @@
 ## 做了什麼
 
-## 對應練習 / Issue
+## 對應 Issue
 
 ## 是否改動 `backend/app/agents/state.py`？
 

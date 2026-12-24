@@ -1,6 +1,6 @@
 {
   "reviewed_at": "2026-12-17, before any arm results were produced",
-  "method": "fetched each public 591 page once with the repo's own httpx fetcher (the Chrome tool was not available to this agent) and read the visible text",
+  "method": "fetched each public 591 page once with the repo's own httpx fetcher and read the visible text",
   "decisions": {
     "R22485223": {
       "social_housing": false,

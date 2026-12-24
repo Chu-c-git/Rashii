@@ -10,7 +10,7 @@ export const INITIAL_VIEW = {
   bearing: 0,
 };
 
-// 3D 地形用的高程圖磚（AWS Terrain Tiles，terrarium 編碼，免費）— 練習 7 使用
+// 3D 地形用的高程圖磚（AWS Terrain Tiles，terrarium 編碼，免費）
 export const TERRAIN_DEM_TILES = [
   "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
 ];

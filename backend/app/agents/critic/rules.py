@@ -22,7 +22,7 @@ from app.agents.thresholds import (
     WIDE_INTERVAL_RATIO,
 )
 
-# 門檻值集中在這裡，之後做評估實驗（練習 11）時方便調整
+# 門檻值集中在這裡，做評估實驗時方便調整
 MIN_COMPARABLES = 5  # 比較案例少於此筆數 → 退回市場分析
 # 離散度門檻依 stats.rent_comparables 校正（2026-12-12，12,657 筆）：
 #   同房型、約 500m 網格、近 24 個月的案例，

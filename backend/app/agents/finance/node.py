@@ -16,10 +16,7 @@
   finance_questions_for_landlord / finance_questions_for_tenant /
   finance_sensitivity / finance_notes
 
-TODO(練習 6 之後)：
-- 把純函數用 @tool 包裝（langchain_core.tools.tool），讓 LLM 版節點可以呼叫
-- LLM 負責：把問題清單改寫成自然語言、解讀敏感度結果（不得自行算數字）
-- 決定是否把 finance_* 欄位正式放進 state.py（需全組討論）
+後續改善方向見 docs/roadmap.md。
 """
 
 import re

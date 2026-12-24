@@ -3,10 +3,7 @@
     入口 A：591 網址 → listing_extractor 擷取；照片抓不到就請使用者上傳
     入口 B：照片 + 地址 + 開價 → 直接整理成 Listing
 
-TODO：
-  - 用 LLM 判斷使用者文字是一般聊天還是要分析；一般聊天直接回覆、不分派任務
-  - 依使用者目標只排部分任務（例如只問租金是否合理就不排行程）
-  - 591 擷取完成後，把 data_conflicts 交給 Critic 與報告彙整
+後續改善方向見 docs/roadmap.md。
 """
 
 import json

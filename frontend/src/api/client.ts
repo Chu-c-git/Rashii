@@ -17,10 +17,9 @@ export type AgentEvent = {
 };
 
 /**
- * TODO(練習 5)：消費後端的 SSE 串流。
- * - 原生 EventSource 只支援 GET；我們要 POST 照片，所以用 fetch + res.body.getReader()
- *   自己解析 `event:` / `data:` 行，或使用 @microsoft/fetch-event-source
- * - 每收到一個事件就呼叫 onEvent，讓 UI 顯示「空間鑑識中… → 市場分析中… → Critic 退回…」
+ * 估價串流介面（預留）：後端 /estimate 不提供 SSE，呼叫會直接拋出錯誤；
+ * Agent 進度串流目前走 /api/agui（AG-UI）。
+ * 實作時因為要 POST 照片，需用 fetch + res.body.getReader() 解析 `event:` / `data:` 行。
  */
 export async function streamEstimate(
   body: EstimateRequest,
@@ -28,7 +27,7 @@ export async function streamEstimate(
 ): Promise<void> {
   void body;
   void onEvent;
-  throw new Error("TODO(練習 5)");
+  throw new Error("streamEstimate 尚未實作");
 }
 
 // ---------- 歷史房源（比較案例）----------

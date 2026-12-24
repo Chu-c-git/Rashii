@@ -93,30 +93,6 @@ class RepositoryError(RuntimeError):
     """資料庫查詢失敗（網路、權限或設定問題）。"""
 
 
-class FileRentalRepository:
-    """POC 階段：讀取 data/processed/ 下的檔案。
-
-    TODO(練習 9)：
-      - __init__ 載入 Parquet/CSV（可用 pandas 或 duckdb，記得加進 pyproject 依賴）
-      - find_comparables 用 haversine 距離篩選半徑內、近 N 個月的資料
-    """
-
-    def __init__(self, path: str):
-        self.path = path
-
-    def find_comparables(
-        self,
-        lat: float,
-        lng: float,
-        radius_m: int,
-        months: int,
-        room_type: str | None = None,
-        include_social_housing: bool = False,
-        exclude_591_id: str | None = None,
-    ) -> list[ComparableRow]:
-        raise NotImplementedError("TODO(練習 9)")
-
-
 class SupabaseRentalRepository:
     """透過 Supabase REST（PostgREST）唯讀查詢 data/etl 建好的資料表。
 

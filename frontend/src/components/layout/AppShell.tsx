@@ -9,8 +9,6 @@ type Props = {
  * RWD 版面：
  * - 手機（< md）：地圖全螢幕，面板是底部可收合的 bottom sheet
  * - 桌機（>= md）：左側固定寬度面板 + 右側地圖
- *
- * TODO(練習 7 進階)：bottom sheet 改成可拖曳調整高度（三段：收合 / 半開 / 全開）
  */
 export default function AppShell({ map, panel }: Props) {
   const [open, setOpen] = useState(true);

@@ -7,7 +7,7 @@
 把回答寫進輸入欄位（photos / user_profile），再產生 rerun_requests，由總控圖送回對應 Agent 重跑。
 最多 MAX_RERUNS 輪；之後仍有缺口就列入待確認清單。
 
-TODO：用 LLM 依使用者目標撰寫報告摘要，並在使用者追問時判斷只需解釋還是需要重算。
+後續改善方向見 docs/roadmap.md。
 """
 
 import json

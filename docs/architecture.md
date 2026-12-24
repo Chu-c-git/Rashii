@@ -11,7 +11,7 @@
 │              電費 / 補貼（純 Python 函式）       │
 └────────────────────────────────────────────────┘
         │                 │               │
-   Gemini API        LangSmith      Supabase（之後）
+   Gemini API        LangSmith      Supabase
 ```
 
 ## 技術選擇
@@ -43,7 +43,7 @@
 
 ## 已知風險
 
-1. **隱私 vs LangSmith**：LangSmith 預設會記錄傳給 LLM 的圖片（base64），與「照片不持久化保存」衝突。必須在 trace 中遮蔽圖片（練習 4）。
+1. **隱私 vs LangSmith**：LangSmith 預設會記錄傳給 LLM 的圖片（base64），與「照片不持久化保存」衝突。必須在 trace 中遮蔽圖片（評估流程已遮蔽，見 `backend/eval/redact.py`；主程式尚未套用，見 [roadmap.md](roadmap.md)）。
 2. **評估資料配對**：實價登錄有成交價但沒有照片；591 有照片但只有刊登價。需要儘早決定評估資料集如何組成。
 3. **照片定位準確度不穩定**：以使用者輸入地址為主要路徑，照片推位置為加分功能。實價登錄地址為區段化，座標是近似值。
 4. **Google Maps 費用**：後端要做快取；API key 只能放後端。

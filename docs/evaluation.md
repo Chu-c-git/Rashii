@@ -1,11 +1,11 @@
-# 評估操作指南（練習 11）
+# 評估操作指南
 
 這份文件教你在自己的電腦上重跑評估。結果與解讀請看 [evaluation_results.md](evaluation_results.md)。
 
 評估分兩部分：
 
 1. **三組對照**：同樣 30 筆 591 刊登，比較 A（直接問 Gemini）、B（空間 → 行情，沒有 Critic）、C（完整估價圖，含 Critic）的租金估價準確度。
-2. **行為檢查**：Google Sheet「黃金資料集」的 Single Agent 15 案例＋End to End 5 案例，用寫死的規則檢查，每項結果是 pass、fail 或 not_verified。
+2. **行為檢查**：團隊整理的「黃金資料集」Single Agent 15 案例＋End to End 5 案例（原始表格不公開），用寫死的規則檢查，每項結果是 pass、fail 或 not_verified。
 
 程式在 `backend/eval/`，結果摘要在 `backend/eval/results/`（只有文字，可進 git）。
 
@@ -20,7 +20,7 @@
 
 ### 為什麼要另外啟動 MCP
 
-行情查詢（Market）透過 MCP 伺服器。評估會用**目前的程式碼**自己起一個 MCP，避免用到舊容器裡尚未更新的版本。評估指令用環境變數 `MCP_URL` 指到它，只影響評估程序，不會改你的容器設定。
+行情查詢（Market）透過 MCP 伺服器。評估會用**目前的程式碼**自己起一個 MCP，避免用到舊容器裡尚未更新的版本。評估指令用環境變數 `MCP_URL` 指到它，只影響評估程序，不會改動既有容器的設定。
 
 ```powershell
 # 1. 在 backend 容器內另外啟動 MCP（背景執行，埠 8101）
@@ -117,5 +117,5 @@ docker compose exec @e backend python -m eval.cli behavior-summary
 
 ## 重要提醒
 
-- 本分支修正了 `SupabaseRentalRepository.find_comparables`：以前用 `R` 開頭的 591 編號排除自己會失效。此修正在容器內的 MCP 伺服器需要重新載入才會生效，**請自行執行 `docker compose restart mcp`**，你平常使用的 app 才會用到修正後的版本（評估期間我沒有重啟你的容器）。
+- `SupabaseRentalRepository.find_comparables` 已修正：以前用 `R` 開頭的 591 編號排除自己會失效。修正後需執行 `docker compose restart mcp`，容器內的 MCP 伺服器才會載入新版。
 - 評估用的 30 筆真值是**刊登開價**，不是成交價（見結果文件）。
