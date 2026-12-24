@@ -1,5 +1,9 @@
 <h1 align="center">Rashii：租金推理與動態排程 Agent 系統</h1>
 
+<p align="right">
+  <b>繁體中文</b> | <a href="README.en.md">English</a>
+</p>
+
 <p align="center">
   <img src="docs/demo.gif" alt="Rashii 展示：照片估租金、591 網址評估、一次排三間看房" width="800">
   <br>
@@ -127,13 +131,40 @@ npm run gen:api            # 從後端 OpenAPI 產生 TypeScript 型別（後端
 
 ## 貢獻者
 
-| 姓名 | GitHub |
-|---|---|
-| Drew Chen | [@Chu-c-git](https://github.com/Chu-c-git) |
-| Penny Tsai | [@Nocab0819](https://github.com/Nocab0819) |
-| Jiayun Tsai | [@lavender0330](https://github.com/lavender0330) |
-| Chenyen Hsu | [@hsu0694](https://github.com/hsu0694) |
-| Shuan Chen | [@shu-an-chen](https://github.com/shu-an-chen) |
+<table>
+  <tr>
+    <td align="center" width="20%">
+      <a href="https://github.com/Chu-c-git">
+        <img src="https://wsrv.nl/?url=github.com/Chu-c-git.png%3Fsize%3D160&mask=circle&w=160" width="80" alt="@Chu-c-git"><br>
+        <sub><b>Drew Chen</b></sub>
+      </a>
+    </td>
+    <td align="center" width="20%">
+      <a href="https://github.com/Nocab0819">
+        <img src="https://wsrv.nl/?url=github.com/Nocab0819.png%3Fsize%3D160&mask=circle&w=160" width="80" alt="@Nocab0819"><br>
+        <sub><b>Penny Tsai</b></sub>
+      </a>
+    </td>
+    <td align="center" width="20%">
+      <a href="https://github.com/lavender0330">
+        <img src="https://wsrv.nl/?url=github.com/lavender0330.png%3Fsize%3D160&mask=circle&w=160" width="80" alt="@lavender0330"><br>
+        <sub><b>Jiayun Tsai</b></sub>
+      </a>
+    </td>
+    <td align="center" width="20%">
+      <a href="https://github.com/hsu0694">
+        <img src="https://wsrv.nl/?url=github.com/hsu0694.png%3Fsize%3D160&mask=circle&w=160" width="80" alt="@hsu0694"><br>
+        <sub><b>Chenyen Hsu</b></sub>
+      </a>
+    </td>
+    <td align="center" width="20%">
+      <a href="https://github.com/shu-an-chen">
+        <img src="https://wsrv.nl/?url=github.com/shu-an-chen.png%3Fsize%3D160&mask=circle&w=160" width="80" alt="@shu-an-chen"><br>
+        <sub><b>Shuan Chen</b></sub>
+      </a>
+    </td>
+  </tr>
+</table>
 
 ## 授權
 
